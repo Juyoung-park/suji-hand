@@ -175,9 +175,9 @@ function current(){
  }
  const b=wrow(wsym),miss=b.pts.filter(p=>!D.ac[p][3]),cl=b.pts.length-miss.length;
  return {title:wname(b),items:b.pts.map(p=>{const [h,ko,who,c,line,alt]=D.ac[p];
-   const also=alt.length?[['참고',`14기맥 표에는 ${alt.join(', ')}(으)로 적혀 있습니다.`]]:[];
+   const also=alt?[['참고',alt==='-'?`14기맥 표에 이 혈자리가 없어 변환표의 번호로 표시했습니다.${D.info[c].old?` 14기맥 표에서 ${c}은(는) ${D.info[c].old}입니다.`:''}`:`변환표에는 ${alt}(으)로 적혀 있습니다.`]]:[];
    return c?{c,g:4,lead:`${h} ${ko}`,sub:who,name:`수지침 ${c} ${D.info[c].n}`,dl:[...pt(c),...also]}
-    :{c:null,g:4,lead:`${h} ${ko}`.trim(),sub:who,name:'',dl:[['표시 안 함',who?`변환표에 정확히 대응하는 혈자리가 없습니다. ${line} 소속입니다.`:'변환표에 없는 이름입니다.'],...also]}}),
+    :{c:null,g:4,lead:`${h} ${ko}`.trim(),sub:who,name:'',dl:[['표시 안 함',who?`두 표 모두 정확히 대응하는 혈자리가 없습니다. ${line} 소속입니다.`:'두 표에 없는 이름입니다.'],...also]}}),
   key:[[4,cl]],note:`${b.kind} · 체침 혈자리 ${b.pts.length}개 가운데 ${cl}개를 손 그림에 표시했습니다.`,warn:miss.length?`정확한 대응 혈자리가 없어 표시하지 못한 혈자리: ${miss.map(p=>D.ac[p][1]||p).join(', ')}`:'',head:'이 증상의 체침 혈자리'};
 }
 
