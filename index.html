@@ -49,6 +49,7 @@ main{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);align-item
 figure{margin:0}figcaption{text-align:center;font-weight:600}
 svg{display:block;width:100%;height:auto}
 .tabs{display:none}
+.lamp:focus-visible .halo{fill:#1c1a14}
 .seg{display:inline-flex}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0;margin-left:-1.5px}
 #send{display:inline-flex;align-items:center;gap:6px;font-weight:600}#send svg{width:20px;height:20px}
 #share{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:12px;padding:20px;background:var(--bg);color:var(--ink);overflow:auto}#share::backdrop{background:#0009}
@@ -214,25 +215,30 @@ function scene(k,W){
  let s=orig?`<image href="${k}.jpg"${rot} width="${D.geo[k].size[0]}" height="${D.geo[k].size[1]}"/>`:`<g${rot}><g${flip?` transform="matrix(-1 0 0 1 ${2*x0+w} 0)"`:''}>${ART[k]}</g></g>`;
  const P=[],seen=new Set();
  cur.items.forEach(({c,g})=>{if(c&&!seen.has(c)){seen.add(c);places(k,c).forEach(p=>P.push({c,g,x:fx(p[0]),y:fy(p[1])}))}});
- const many=P.length>34,R=many?Math.max(6,4.6*u):Math.max(10,6.5*u),F=(many?13:14)*u,H=F*1.35,L=[];
+ // 점은 위치만 작게 찍고 번호는 옆에 글자로만 적는다. 고른 혈자리만 크게 보인다.
+ const many=P.length>34,z=u*Math.min(1.15,Math.max(1,W/350)),sz=p=>p.c===on?{R:7.5*z,F:15*z}:many?{R:2.9*z,F:10.5*z}:{R:3.9*z,F:12*z},L=[];
  P.sort((a,b)=>(b.c===on)-(a.c===on)||a.y-b.y);
+ if(!many){const n=new Map(P.map(p=>[p,P.filter(o=>Math.hypot(o.x-p.x,o.y-p.y)<32*u).length]));P.sort((a,b)=>(b.c===on)-(a.c===on)||n.get(b)-n.get(a)||a.y-b.y)}
  for(const p of P){
-  const lw=(p.c.length*.62+.55)*F;let best;
-  for(const d of many?[0,.7]:[0,.7,1.5,2.5,3.7,5])for(let a=0;a<16;a++){
-   const t=a*Math.PI/8,cx=p.x+Math.cos(t)*(R+lw/2+(d*.9+.15)*F),cy=p.y+Math.sin(t)*(R+H/2+(d*.9+.1)*F);
+  const {R,F}=sz(p),H=F*1.15,lw=(p.c.length*.6+(p.c===on?.7:.2))*F;let best;
+  for(const d of many?[0,.8,1.6]:[0,.8,1.7,2.8,4,5.4])for(let a=0;a<16;a++){
+   const t=a*Math.PI/8,cx=p.x+Math.cos(t)*(R+lw/2+(d*.9+.18)*F),cy=p.y+Math.sin(t)*(R+H/2+(d*.9+.1)*F);
    const b=[cx-lw/2,cy-H/2,cx+lw/2,cy+H/2];let q=d*10+(a===0||a===8?0:3);
    if(b[0]<x0||b[2]>x0+w||b[1]<y0||b[3]>y0+h)q+=5000;
    for(const o of L)if(b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1])q+=400;
-   for(const o of P)if(o!==p&&o.x+R>b[0]&&o.x-R<b[2]&&o.y+R>b[1]&&o.y-R<b[3])q+=120;
+   for(const o of P){const r=sz(o).R+u;if(o!==p&&o.x+r>b[0]&&o.x-r<b[2]&&o.y+r>b[1]&&o.y-r<b[3])q+=120}
+   // 다른 점에 더 가까운 번호는 그 점의 번호로 잘못 읽히므로 피한다.
+   const gap=o=>Math.hypot(Math.max(b[0]-o.x,0,o.x-b[2]),Math.max(b[1]-o.y,0,o.y-b[3])),own=gap(p);
+   for(const o of P)if(o.c!==p.c){const e=gap(o);q+=e<own*.96?300:e<own*1.15+u?(d?35:80):0}
    if(!best||q<best.q)best={q,b,cx,cy,d};
   }
   if(many&&best.q>=120&&p.c!==on)continue;
   L.push(best.b);p.l=best;p.lw=lw;
  }
  P.reverse();
- s+=P.filter(p=>p.l&&p.l.d>0).map(p=>`<path d="M${p.x} ${p.y}L${p.l.cx} ${p.l.cy}" stroke="${G[p.g][2]}" stroke-width="${1.4*u}"/>`).join('');
- s+=P.map(p=>{const g=G[p.g],hol=g[4],sel=on===p.c,col=sel?'#1c1a14':g[2];
-  return `<g class="lamp${sel?' on':''}" data-c="${p.c}" tabindex="0" role="button" aria-label="${p.c} ${esc(D.info[p.c].n)}">${many&&!sel?'':`<circle class="halo" cx="${p.x}" cy="${p.y}" r="${R*1.9}" fill="${g[2]}"/>`}<circle cx="${p.x}" cy="${p.y}" r="${many?Math.max(R,9*u):R*1.6}" fill="transparent"/><circle cx="${p.x}" cy="${p.y}" r="${R}" fill="${hol?'#fff':g[2]}" stroke="${hol?g[2]:'#fff'}" stroke-width="${(hol?2.6:many?1:1.6)*u}"/>`+(p.l?`<rect x="${p.l.b[0]}" y="${p.l.b[1]}" width="${p.lw}" height="${H}" rx="${4*u}" fill="${hol&&!sel?'#fff':col}" stroke="${col}" stroke-width="${1.4*u}"/><text x="${p.l.cx}" y="${p.l.cy+F*.36}" text-anchor="middle" font-size="${F}" font-weight="700" fill="${hol&&!sel?g[2]:'#fff'}">${p.c}</text>`:'')+'</g>'}).join('');
+ s+=P.filter(p=>p.l&&p.l.d>0).map(p=>`<path d="M${p.x} ${p.y}L${p.l.cx} ${p.l.cy}" stroke="${G[p.g][2]}" stroke-width="${.9*u}"/>`).join('');
+ s+=P.map(p=>{const g=G[p.g],hol=g[4],sel=on===p.c,{R,F}=sz(p),H=F*1.15,col=sel?'#1c1a14':g[2];
+  return `<g class="lamp${sel?' on':''}" data-c="${p.c}" data-x="${p.x}" data-y="${p.y}" tabindex="0" role="button" aria-label="${p.c} ${esc(D.info[p.c].n)}"><circle class="halo" cx="${p.x}" cy="${p.y}" r="${R*(sel?1.9:1.7)}" fill="${sel?g[2]:'transparent'}"/><circle cx="${p.x}" cy="${p.y}" r="${R}" fill="${hol?'#fff':g[2]}" stroke="${hol?g[2]:'#fff'}" stroke-width="${(hol?1.9:many?.7:1)*u}"/>`+(p.l?(sel||orig?`<rect x="${p.l.b[0]}" y="${p.l.b[1]}" width="${p.lw}" height="${H}" rx="${3*u}" fill="${sel?col:'#fff'}" fill-opacity="${sel?1:.88}"/>`:'')+`<text x="${p.l.cx}" y="${p.l.cy+F*.36}" text-anchor="middle" font-size="${F}" font-weight="700" fill="${sel?'#fff':col}"${sel||orig?'':` stroke="#fff" stroke-opacity=".85" stroke-width="${2.6*u}" stroke-linejoin="round" paint-order="stroke"`}>${p.c}</text>`:'')+'</g>'}).join('');
  return s;
 }
 const both=()=>{draw('palm');draw('back')};
@@ -305,7 +311,13 @@ $('q').oninput=()=>{$('say').hidden=true;mode==='g'?show():lists()};
 $('more').onclick=()=>{shown=1e3;cards()};
 $('pts').onclick=e=>{const b=e.target.closest('button.h');if(b)focus(b.parentNode.dataset.c,true)};
 const lamp=e=>{const g=e.target.closest('.lamp');if(g){const c=g.dataset.c;focus(c);return c}};
-$('hands').onclick=lamp;
+// 점이 작으므로 누른 곳에서 가장 가까운 점을 고른다.
+$('hands').onclick=e=>{
+ if(e.target.closest('text,rect'))return lamp(e);
+ const svg=e.target.closest('svg');if(!svg||!e.clientX&&!e.clientY)return;
+ const m=svg.getScreenCTM();let best=26,c=null;
+ svg.querySelectorAll('.lamp').forEach(g=>{const q=Math.hypot(m.a*g.dataset.x+m.e-e.clientX,m.d*g.dataset.y+m.f-e.clientY);if(q<best){best=q;c=g.dataset.c}});
+ if(c)focus(c)};
 $('hands').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){const f=e.target.closest('figure'),c=lamp(e);if(c){e.preventDefault();f.querySelector(`[data-c="${c}"]`)?.focus({preventScroll:true})}}};
 for(const [i,v] of [['hl','L'],['hr','R']])$(i).onclick=()=>{hand=v;orig=false;store.set('suji-hand',v);opts();both()};
 for(const [i,v] of [['mine',false],['yours',true]])$(i).onclick=()=>{turn=v;store.set('suji-turn',v?'1':'0');opts();both()};
@@ -375,7 +387,7 @@ async function picture(){
  y+=22;x.font=font(31,600);
  for(const [g,ls] of rows){x.beginPath();x.arc(pad+12,y+16,G[g][4]?9:12,0,7);x.lineWidth=6;x.strokeStyle=x.fillStyle=G[g][2];G[g][4]?x.stroke():x.fill();x.fillStyle='#1c1a14';for(const l of ls){x.fillText(l,pad+36,y);y+=44}y+=8}
  const was=on;on=null;
- const parts=ks.map(k=>[k,scene(k,one?430:330)]);on=was;
+ const parts=ks.map(k=>[k,scene(k,one?360:270)]);on=was;
  let px=one?(CW-w)/2:pad;
  for(const [k,s] of parts){
   const [x0,y0,vw,vh]=VB[k],hh=w*vh/vw,py=top+46;
