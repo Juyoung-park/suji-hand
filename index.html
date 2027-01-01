@@ -21,7 +21,11 @@ button[aria-pressed=true]{background:var(--pick);color:var(--pickink);border-col
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .wrap{max-width:1320px;margin:auto;padding-inline:max(16px,2.5vw)}
 header .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding-block:18px}
-#q{width:min(100%,320px);min-height:46px;font-size:16px;padding:8px 14px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg)}
+.find{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;width:min(100%,380px)}
+#mic{width:48px;padding:0;display:grid;place-items:center}#mic svg{width:24px;height:24px}
+#mic[aria-pressed=true]{background:#d5141b;border-color:#d5141b;color:#fff}
+#say{grid-column:1/-1;font-size:15px;line-height:1.4}
+#q{width:100%;min-height:46px;font-size:16px;padding:8px 14px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg)}
 main{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);align-items:stretch;border-top:1.5px solid var(--line)}
 .side{padding:22px max(16px,2.5vw) 28px;padding-right:22px}
 .row{display:flex;flex-wrap:wrap;gap:8px}
@@ -61,7 +65,7 @@ main{grid-template-columns:minmax(0,1fr)}
 }
 </style></head><body>
 <header><div class="wrap"><h1>고려수지침 혈자리 찾기</h1>
-<input id="q" type="search" placeholder="증상 검색 (예: 두통, 소화)" aria-label="증상 검색"></div></header>
+<div class="find"><input id="q" type="search" placeholder="증상 검색 (예: 두통, 소화)" aria-label="증상 검색"><button id="mic" hidden aria-pressed="false" aria-label="음성으로 검색" title="음성으로 검색"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><p id="say" role="status" hidden></p></div></div></header>
 <main>
 <section class="side">
 <div id="partbox"><h3>어디가 불편하세요?</h3><div class="row" id="parts"></div></div>
@@ -88,6 +92,10 @@ const D={"rows":[{"r":4,"cat":"근골격 (통증)","name":"눈의 피로 · 안�
 const PARTS=[['목',[5,31]],['어깨',[8]],['허리',[9]],['무릎',[6]],['손목',[7]],['머리·수면',[10,15,14,12]],['눈',[4,11]],['코',[34]],['가슴·기관지',[13,30]],['배·소화',[19,20,17,18,16,24]],['아랫배·소변',[26,27]],['피부',[35,36,37]],['감기·몸살',[33,32,29]],['전신·순환',[21,22,23,25,28]]];
 const G=[['main','치료 혈자리','--red','#d5141b'],['extra','함께 쓰는 혈자리','--blue','#1f56b0'],['base','기본방','--vio','#7a2f96']];
 const VB={palm:[45,40,875,1100],back:[35,30,875,1145]};
+// 말하듯 입력한 문장("어깨가 아파요")을 증상으로 바꾸는 표. 숫자는 D.rows의 r 값.
+const WORDS=[[/(^|\s)목/,[5,31]],[/어깨|오십견/,[8]],[/허리|요통/,[9]],[/무릎|관절/,[6]],[/손목/,[7]],[/머리|두통/,[10,15]],[/어지|현기증/,[14]],[/잠|불면|수면/,[12]],[/(^|\s)눈|안구/,[4,11]],[/(^|\s)코|콧물|비염/,[34]],[/가슴|답답|스트레스|화병/,[13]],[/기침|가래|기관지/,[30]],[/목구멍|인후|목감기/,[31]],[/소화|체했|체한|체기|더부룩/,[19]],[/속\s?쓰|속이\s?쓰|역류/,[20]],[/(^|\s)배(가|는|도|\s|$)|복통|위경련/,[17]],[/설사|장염|배탈/,[18]],[/변비/,[16]],[/멀미|메스꺼|울렁|토할/,[24]],[/생리|아랫배|하복부/,[26]],[/소변|오줌/,[27]],[/아토피|가려/,[35]],[/알레르기|알러지|두드러기/,[36]],[/습진/,[37]],[/감기|몸살|오한/,[33]],[/식은\s?땀|발열/,[32]],[/고열|열이/,[29]],[/혈압/,[21]],[/당뇨|혈당/,[22]],[/피로|피곤|기운/,[23]],[/부종|붓|부었|부어/,[25]],[/손발|수족|시려|시리|냉증/,[28]]];
+const spoken=q=>[...new Set(WORDS.filter(w=>w[0].test(q)).flatMap(w=>w[1]))].map(row);
+let found=[];
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 let part=0,sym=5,hand=store.get('suji-hand')||'L',orig=false,view='back',on=null;
@@ -149,7 +157,7 @@ function lists(){
  $('partbox').hidden=!!q;
  $('parts').innerHTML=PARTS.map((p,i)=>`<button data-p="${i}" aria-pressed="${i===part}">${p[0]}</button>`).join('');
  const hit=(s,cat)=>q.split(/\s+/).every(t=>(s.name+(cat?' '+s.cat:'')).toLowerCase().includes(t)||[...s.main,...s.extra,...s.base].some(c=>c.toLowerCase()===t));
- let rs=q?D.rows.filter(s=>hit(s)):PARTS[part][1].map(row);if(q&&!rs.length)rs=D.rows.filter(s=>hit(s,1));
+ let rs=q?D.rows.filter(s=>hit(s)):PARTS[part][1].map(row);if(q&&!rs.length)rs=D.rows.filter(s=>hit(s,1));if(q&&!rs.length)rs=spoken(q);found=q?rs:[];
  $('symh').textContent=q?`검색 결과 ${rs.length}개`:'증상';
  $('syms').innerHTML=rs.map(s=>`<button data-s="${s.r}" aria-pressed="${s.r===sym}">${esc(s.name)}</button>`).join('')||'<p>맞는 증상이 없습니다. 짧은 단어로 다시 찾아보세요.</p>';
 }
@@ -160,7 +168,7 @@ function focus(c,scroll){on=on===c?null:c;
  if(on&&scroll)$('hands').scrollIntoView({block:'nearest'})}
 $('parts').onclick=e=>{const b=e.target.closest('[data-p]');if(b){go(PARTS[+b.dataset.p][1][0]);$('parts').children[part].focus({preventScroll:true})}};
 $('syms').onclick=e=>{const b=e.target.closest('[data-s]');if(b){go(+b.dataset.s);$('syms').querySelector(`[data-s="${sym}"]`)?.focus({preventScroll:true})}};
-$('q').oninput=lists;
+$('q').oninput=()=>{$('say').hidden=true;lists()};
 $('pts').onclick=e=>{const b=e.target.closest('.h');if(b)focus(b.parentNode.dataset.c,true)};
 const lamp=e=>{const g=e.target.closest('.lamp');if(g){const c=g.dataset.c;focus(c);return c}};
 $('hands').onclick=lamp;
@@ -168,6 +176,23 @@ $('hands').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){const f=e.target.close
 for(const [i,v] of [['hl','L'],['hr','R']])$(i).onclick=()=>{hand=v;orig=false;store.set('suji-hand',v);opts();both()};
 $('orig').onclick=()=>{orig=!orig;opts();both()};
 for(const k of ['palm','back'])$('t'+k).onclick=()=>{view=k;tabs();both()};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SR){
+ const mic=$('mic'),say=t=>{$('say').textContent=t;$('say').hidden=!t};let rec=null;
+ const ERR={'not-allowed':'마이크를 쓸 수 없습니다. 브라우저 설정에서 마이크를 허용해 주세요.','service-not-allowed':'이 브라우저에서는 음성 인식이 꺼져 있습니다. 글자로 입력해 주세요.','audio-capture':'마이크를 찾지 못했습니다.','no-speech':'말소리가 들리지 않았습니다. 다시 눌러 말씀해 주세요.','network':'음성 인식에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'};
+ mic.hidden=false;
+ mic.onclick=()=>{
+  if(rec){rec.stop();return}
+  const me=rec=new SR();let text='',err='';
+  me.lang='ko-KR';me.interimResults=true;
+  me.onresult=e=>{text=[...e.results].map(x=>x[0].transcript).join(' ').replace(/[.,?!。]/g,' ').replace(/\s+/g,' ').trim();$('q').value=text;lists()};
+  me.onerror=e=>{err=e.error==='aborted'?'':ERR[e.error]||'음성을 인식하지 못했습니다. 다시 시도해 주세요.'};
+  me.onend=()=>{rec=null;press(mic,false);if(err||!text){say(err);return}
+   if(found.length===1)go(found[0].r);
+   say(!found.length?`"${text}"에 맞는 증상이 없습니다. 아픈 곳이나 증상만 짧게 말씀해 주세요.`:found.length===1?`"${text}"(으)로 찾았습니다.`:`"${text}"(으)로 ${found.length}개를 찾았습니다. 증상을 골라 주세요.`)};
+  try{me.start();press(mic,true);say('듣고 있습니다. 증상을 말씀해 주세요.')}catch{rec=null;say('음성 인식을 시작하지 못했습니다.')}
+ };
+}
 const route=()=>{const m=/^#s(\d+)$/.exec(location.hash);return m&&row(+m[1])?+m[1]:5};
 addEventListener('hashchange',()=>go(route()));
 let lastW=0;const ro=new ResizeObserver(()=>{const w=$('hands').clientWidth;if(w!==lastW){lastW=w;both()}});ro.observe($('hands'));
