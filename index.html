@@ -39,7 +39,7 @@ main{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);align-item
 #syms small{display:block;font-size:14px;font-weight:400;opacity:.8}
 #syms.gis{grid-template-columns:1fr 1fr}
 #pick{margin-top:12px;background:var(--bg);padding:12px 16px;border-radius:8px;font-size:15.5px}#pick b{font-size:19px;margin-right:4px}#pick span{color:var(--soft);font-size:14px}
-#more{margin-top:12px}.key .hol::before{background:#fff;box-shadow:inset 0 0 0 3px var(--c)}
+#more{margin-top:12px}#check{max-width:1216px;margin:20px auto;padding:0 32px}#check li{margin:6px 0}.key .hol::before{background:#fff;box-shadow:inset 0 0 0 3px var(--c)}
 #syms{display:grid;gap:8px}#syms button{text-align:left}
 .field{background:var(--field);padding:20px max(16px,2.5vw) 18px}
 .top{display:flex;flex-wrap:wrap;gap:12px 20px;justify-content:space-between;align-items:center}
@@ -106,7 +106,9 @@ main{grid-template-columns:minmax(0,1fr)}
 <script>
 {
 const D=DATA;
-const PARTS=[['목',[5,31]],['어깨',[8]],['허리',[9]],['무릎',[6]],['손목',[7]],['머리·수면',[10,15,14,12]],['눈',[4,11]],['코',[34]],['가슴·기관지',[13,30]],['배·소화',[19,20,17,18,16,24]],['아랫배·소변',[26,27]],['피부',[35,36,37]],['감기·몸살',[33,32,29]],['전신·순환',[21,22,23,25,28]]];
+// 자료를 고치는 구글 시트의 ID. 비워 두면 data.js의 자료만 쓴다.
+const SHEET=window.SUJI_SHEET||'';
+let PARTS=[['목',[5,31]],['어깨',[8]],['허리',[9]],['무릎',[6]],['손목',[7]],['머리·수면',[10,15,14,12]],['눈',[4,11]],['코',[34]],['가슴·기관지',[13,30]],['배·소화',[19,20,17,18,16,24]],['아랫배·소변',[26,27]],['피부',[35,36,37]],['감기·몸살',[33,32,29]],['전신·순환',[21,22,23,25,28]]];
 // 말이나 낱말을 세 자료에서 함께 찾는 표: [이름, 검색어에서 찾을 말, 자료 글에서 찾을 말, 증상별 표의 행]
 const IDEAS=[
 ['목',/(^|\s)목/,/(^|[^발손])목|항강|경항|경추/,[5,31]],['어깨',/어깨|오십견/,/어깨|견갑|견비|견관절|오십견/,[8]],['허리',/허리|요통/,/요통|요척|허리|요추|디스크/,[9]],['무릎',/무릎/,/무릎|슬관절/,[6]],['손목',/손목/,/손목|완관절|정중신경/,[7]],
@@ -116,14 +118,16 @@ const IDEAS=[
 ['감기',/감기|몸살|오한/,/감기|몸살/,[33]],['식은땀',/식은\s?땀|발열/,/발열|해열/,[32]],['열',/고열|열이/,/발열|해열|열성/,[29]],['혈압',/혈압/,/혈압/,[21]],['당뇨',/당뇨|혈당/,/당뇨/,[22]],['피로',/피로|피곤|기운/,/피로|권태|원기/,[23]],['부종',/부종|붓|부었|부어/,/부종|붓/,[25]],['손발 냉증',/손발|수족|시려|시리|냉증/,/냉증|수족랭|수족냉|궐냉/,[28]]];
 const QUICK=['목','어깨','허리','무릎','머리','불면','눈','코','귀','치통','가슴','기침','소화','복통','변비','설사','생리','소변','피부','감기','피로'];
 // 체침 분류를 부위 버튼으로 묶은 표
-const BODY=[['목',/^목/],['어깨',/어깨결림|견관절/],['허리',/요하지/],['무릎',/무릎/],['팔·손',/상지통|^목/],['머리',/두통|현기증|탈모|건망/],['눈·얼굴',/안면마비|안면통|안정피로/],['코·귀·이',/비폐|이명|치통/],['가슴·기침',/기침|천식|흉통/],['배·소화',/구토|복통|상복부|하복부|변비|식욕/],['아랫배·소변',/월경|배뇨|발기/],['피부',/발진/],['감기·열',/감기|발열/],['마비',/운동마비/],['전신',/피로|혈압|비만|홍조/]];
+const BODY0=[['목',/^목/],['어깨',/어깨결림|견관절/],['허리',/요하지/],['무릎',/무릎/],['팔·손',/상지통|^목/],['머리',/두통|현기증|탈모|건망/],['눈·얼굴',/안면마비|안면통|안정피로/],['코·귀·이',/비폐|이명|치통/],['가슴·기침',/기침|천식|흉통/],['배·소화',/구토|복통|상복부|하복부|변비|식욕/],['아랫배·소변',/월경|배뇨|발기/],['피부',/발진/],['감기·열',/감기|발열/],['마비',/운동마비/],['전신',/피로|혈압|비만|홍조/]];
+let BODY;
+const bodies=()=>{const known=b=>BODY0.some(p=>p[1].test(b.cat));BODY=BODY0.filter(p=>D.body.some(b=>p[1].test(b.cat)));if(!D.body.every(known))BODY.push(['기타',{test:c=>!BODY0.some(p=>p[1].test(c))}])};bodies();
 const RED='#d5141b',PUR='#7a2f96',BLU='#1f56b0',GRN='#0b6b57';
 const G=[['main','치료 혈자리',RED,'--red'],['extra','함께 쓰는 혈자리',RED,'--red',1],['base','기본방',GRN,'--grn'],['g','14기맥 혈자리',PUR,'--vio'],['w','체침에 대응하는 수지침 혈자리',BLU,'--blue']];
 const MODES={s:['증상별 치료 혈자리','증상 검색 (예: 두통)'],g:['수지침 14기맥','적응증 검색 (예: 요통)'],w:['체침(WHO) 혈자리','증상 검색 (예: 월경)']};
 const VB={palm:[45,40,875,1100],back:[35,30,875,1145]};
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
-const MERI=Object.entries(D.info).map(([c,i])=>({c,...i}));
+let MERI=Object.entries(D.info).map(([c,i])=>({c,...i}));
 let mode='s',part=0,sym=5,wpart=0,wsym=74,gi='A',word='',shown=24,hand=store.get('suji-hand')||'L',orig=false,view='back',on=null,cur=null;
 const row=r=>D.rows.find(x=>x.r===r),wrow=r=>D.body.find(x=>x.r===r);
 const wname=b=>b.cat+' · '+b.name;
@@ -137,7 +141,7 @@ function find(m,q){
  const code=m==='s'?x=>[...x.main,...x.extra,...x.base]:m==='g'?x=>[x.c]:x=>x.pts.flatMap(p=>D.ac[p].slice(0,4));
  const extra=m==='g'?x=>x.n+' '+x.old:()=>'';
  const ideas=IDEAS.filter(i=>i[1].test(q));
- const byIdea=()=>m==='s'?[...new Set(ideas.flatMap(i=>i[3]))].map(row):all.filter(x=>ideas.some(i=>i[2].test(text(x))));
+ const byIdea=()=>m==='s'?[...new Set(ideas.flatMap(i=>i[3]))].map(row).filter(Boolean):all.filter(x=>ideas.some(i=>i[2].test(text(x))));
  if(m!=='s'&&ideas.some(i=>i[0]===q)){const r=byIdea();if(r.length)return r}
  const hit=f=>all.filter(x=>q.split(/\s+/).every(t=>f(x).toLowerCase().includes(t)||code(x).some(c=>c&&c.toLowerCase()===t)));
  let r=hit(x=>text(x)+' '+extra(x));
@@ -218,7 +222,7 @@ const countOn=k=>new Set(cur.items.filter(x=>x.c&&D.geo[k].pts[x.c]).map(x=>x.c)
 function tabs(){$('hands').dataset.v=view;for(const k of ['palm','back']){press($('t'+k),view===k);$('t'+k).textContent=`${k==='palm'?'손바닥':'손등'} ${countOn(k)}곳`}}
 function pick(){
  const it=on&&cur.items.find(x=>x.c===on);$('pick').hidden=!it;
- if(it)$('pick').innerHTML=`<b>${it.c}</b> ${esc(D.info[it.c].n)} <span>${sideName(it.c)}</span>${it.lead?`<br>${esc(it.lead)} ${it.sub}`:''}<br>${esc([D.info[it.c].how&&'찾는 법: '+D.info[it.c].how,D.info[it.c].use&&'적응증: '+D.info[it.c].use].filter(Boolean).join(' / '))}`;
+ if(it)$('pick').innerHTML=`<b>${it.c}</b> ${esc(D.info[it.c].n)} <span>${sideName(it.c)}</span>${it.lead?`<br>${esc(it.lead)} ${esc(it.sub)}`:''}<br>${esc([D.info[it.c].how&&'찾는 법: '+D.info[it.c].how,D.info[it.c].use&&'적응증: '+D.info[it.c].use].filter(Boolean).join(' / '))}`;
 }
 function cards(){
  $('pts').innerHTML=cur.items.slice(0,shown).map(it=>`<li data-c="${it.c||''}" class="${it.c&&it.c===on?'on':''}" style="--c:var(${G[it.g][3]})"><${it.c?'button':'div'} class="h"><em>${it.c?sideName(it.c):''}</em><b>${esc(it.lead||it.c)}</b>${it.sub?`${esc(it.sub)} `:''}${esc(it.name)}</${it.c?'button':'div'}><dl>${it.dl.filter(x=>x[1]).map(x=>`<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl></li>`).join('');
@@ -241,7 +245,7 @@ function lists(){
  $('partbox').hidden=!!q;$('sidebox').hidden=mode==='g'&&!!q;
  if(mode==='s'){
   $('parth').textContent='어디가 불편하세요?';
-  $('parts').innerHTML=PARTS.map((p,i)=>btn('p',i,i===part,p[0])).join('');
+  $('parts').innerHTML=PARTS.map((p,i)=>btn('p',i,i===part,esc(p[0]))).join('');
   const rs=q?find('s',q):PARTS[part][1].map(row);
   $('symh').textContent=q?`검색 결과 ${rs.length}개`:'증상';$('syms').className='';
   $('syms').innerHTML=rs.map(s=>btn('s',s.r,s.r===sym,esc(s.name))).join('')||NONE;
@@ -332,10 +336,76 @@ function route(){
  const h=location.hash.slice(1);let m;
  if((m=/^g-([A-N])$/.exec(h))){mode='g';gi=m[1];word='';show()}
  else if((m=/^w(\d+)$/.exec(h))&&wrow(+m[1])){mode='w';gow(+m[1])}
- else{mode='s';m=/^s(\d+)$/.exec(h);go(m&&row(+m[1])?+m[1]:5)}
+ else{mode='s';m=/^s(\d+)$/.exec(h);go(m&&row(+m[1])?+m[1]:PARTS[0][1][0])}
 }
 addEventListener('hashchange',route);
 let lastW=0;const ro=new ResizeObserver(()=>{const w=$('hands').clientWidth;if(w!==lastW){lastW=w;both()}});ro.observe($('hands'));
+const first=location.hash;
 route();
+
+// 구글 시트에서 자료를 읽는다. 읽지 못하거나 잘못 적힌 것은 건너뛰고 data.js의 자료를 쓴다.
+const COLS={'증상별':['번호','분류','증상','부위 버튼','치료 혈자리','함께 쓰는 혈자리','기본방','위치 메모','암기법','확인 메모'],'14기맥':['혈자리 번호','이름','몸의 위치','찾는 법','적응증','고대의 혈'],'체침':['번호','분류','구분','증상','혈자리'],'체침변환':['WHO 코드','혈자리','한자','기맥','수지침 번호','변환표 번호','14기맥 표 번호']};
+function csv(t){
+ const R=[];let r=[],c='',q=false;
+ for(let i=0;i<t.length;i++){const x=t[i];
+  if(q){if(x!=='"')c+=x;else if(t[i+1]==='"'){c+='"';i++}else q=false}
+  else if(x==='"')q=true;else if(x===','){r.push(c);c=''}else if(x==='\n'){r.push(c);R.push(r);r=[];c=''}else if(x!=='\r')c+=x}
+ if(c||r.length){r.push(c);R.push(r)}
+ return R;
+}
+async function tab(name,bad){
+ try{
+  const res=await fetch(`https://docs.google.com/spreadsheets/d/${SHEET}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(name)}`,{cache:'no-store',credentials:'omit'});
+  if(!res.ok)throw Error(`시트를 열 수 없습니다 (${res.status}). 공유 설정을 확인해 주세요`);
+  const R=csv(await res.text()),H=(R.shift()||[]).map(x=>x.replace(/\s+/g,' ').trim()),miss=COLS[name].filter(c=>!H.includes(c));
+  if(miss.length)throw Error(`탭이 없거나 제목 칸이 바뀌었습니다 (없는 칸: ${miss.join(', ')})`);
+  const out=R.map((r,i)=>({...Object.fromEntries(COLS[name].map(c=>[c,(r[H.indexOf(c)]||'').trim()])),line:i+2})).filter(o=>COLS[name].some(c=>o[c]));
+  if(!out.length)throw Error('탭이 비어 있습니다');
+  return out;
+ }catch(e){bad.push(`[${name}] ${e.message}. 이 탭은 사이트에 저장된 자료를 대신 씁니다.`);return null}
+}
+async function sheet(){
+ const bad=[],[S,M,W,C]=await Promise.all(Object.keys(COLS).map(n=>tab(n,bad)));
+ const has=c=>!!(D.geo.palm.pts[c]||D.geo.back.pts[c])&&!!D.info[c];
+ const codes=(v,where)=>[...new Set(v.toUpperCase().split(/[\s,·、\/()]+/).filter(Boolean))].filter(c=>has(c)||void bad.push(`${where}: "${c}"는 없는 혈자리 번호라서 뺐습니다.`));
+ const ids=(T,name)=>{const u=new Set();T.forEach(o=>{let n=/^\d+$/.test(o['번호'])?+o['번호']:0;if(n&&u.has(n)){bad.push(`[${name}] ${o.line}행: 번호 ${n}이(가) 겹칩니다.`);n=0}o.id=n;if(n)u.add(n)});let k=1000;T.forEach(o=>{if(!o.id){while(u.has(k))k++;o.id=k;u.add(k)}})};
+ if(M){const info={...D.info};
+  M.forEach(o=>{const c=o['혈자리 번호'].toUpperCase();if(!has(c))return void bad.push(`[14기맥] ${o.line}행: "${c}"는 그림에 위치가 없는 번호라서 뺐습니다.`);info[c]={n:o['이름'],loc:o['몸의 위치'],how:o['찾는 법'],use:o['적응증'],old:o['고대의 혈']}});
+  D.info=info;MERI=Object.entries(D.info).map(([c,i])=>({c,...i}))}
+ if(S){ids(S,'증상별');const P=new Map(PARTS.map(p=>[p[0],[]])),rows=[];
+  S.forEach(o=>{const w=`[증상별] ${o.line}행`;if(!o['증상'])return void bad.push(`${w}: 증상 이름이 비어 있어 뺐습니다.`);
+   const main=codes(o['치료 혈자리'],w),extra=codes(o['함께 쓰는 혈자리'],w).filter(c=>!main.includes(c)),base=codes(o['기본방'],w).filter(c=>!main.includes(c)&&!extra.includes(c));
+   if(!main.length)bad.push(`${w}: 치료 혈자리가 비어 있습니다.`);
+   const s={r:o.id,cat:o['분류'],name:o['증상'],main,extra,base,note:o['위치 메모'],memo:o['암기법']};if(o['확인 메모'])s.diff=o['확인 메모'];rows.push(s);
+   (o['부위 버튼'].split(',').map(x=>x.trim()).filter(Boolean).concat(o['부위 버튼']?[]:['기타'])).forEach(b=>{if(!P.has(b))P.set(b,[]);P.get(b).push(o.id)})});
+  if(rows.length){D.rows=rows;
+   // 원래 있던 버튼 안의 순서는 그대로 두고 새 증상은 뒤에 붙인다.
+   const old=new Map(PARTS);PARTS=[...P].filter(p=>p[1].length).map(([n,l])=>{const k=(old.get(n)||[]).filter(r=>l.includes(r));return [n,[...k,...l.filter(r=>!k.includes(r))]]})}}
+ if(W&&C){const ac={},byName={};
+  C.forEach(o=>{const who=o['WHO 코드'].toUpperCase(),w=`[체침변환] ${o.line}행`;if(!who)return;
+   const one=k=>codes(o[k],w)[0]||null,c=one('수지침 번호'),v=one('변환표 번호'),m=one('14기맥 표 번호');
+   ac[who]=[o['한자'],o['혈자리'],who,c,o['기맥'],c?(v&&v!==c?v:v&&!m?'-':''):v&&D.info[v].old?v:''];
+   for(const n of [o['혈자리'],o['한자']])if(n)(byName[n]=byName[n]||[]).push(who)});
+  ids(W,'체침');const body=[];
+  W.forEach(o=>{const w=`[체침] ${o.line}행`;if(!o['증상'])return void bad.push(`${w}: 증상 이름이 비어 있어 뺐습니다.`);
+   const pts=[...new Set(o['혈자리'].split(/[,\n]+/).map(x=>x.trim()).filter(Boolean).map(x=>{
+    const k=(/[A-Z]{2}\d+/.exec(x.toUpperCase())||[])[0];if(k&&ac[k])return k;
+    const l=byName[x]||[];if(l.length===1)return l[0];
+    bad.push(k?`${w}: "${x}"의 WHO 코드가 체침변환 탭에 없습니다.`:l.length?`${w}: "${x}"은(는) 같은 이름이 여럿입니다. ${l.map(c=>`${x}(${c})`).join(' 또는 ')}처럼 적어 주세요.`:`${w}: "${x}"은(는) 체침변환 탭에 없는 이름입니다.`);
+    ac[x]=ac[x]||['',x,'',null,'',''];return x}))];
+   body.push({r:o.id,cat:o['분류']||'기타',kind:o['구분'],name:o['증상'],pts})});
+  if(body.length){D.body=body;D.ac=ac;bodies()}}
+ if(!row(sym))sym=PARTS[0][1][0];
+ part=Math.max(0,PARTS.findIndex(p=>p[1].includes(sym)));
+ if(!wrow(wsym))wsym=D.body[0].r;
+ wpart=Math.max(0,BODY.findIndex(p=>p[1].test(wrow(wsym).cat)));
+ const keep=[on,shown,view];
+ if(/^#[sw]\d+$/.test(first)&&first!==location.hash&&(first[1]==='s'?row:wrow)(+first.slice(2))&&!touched){history.replaceState(null,'',first);route()}
+ else{show();if(keep[0]&&cur.items.some(x=>x.c===keep[0])){[on,shown,view]=keep;cards();pick();tabs();both()}}
+ if(new URLSearchParams(location.search).has('check')){
+  const d=document.createElement('section');d.id='check';d.innerHTML=`<h2>구글 시트 점검</h2><p>${bad.length?`고칠 곳이 ${bad.length}건 있습니다.`:'문제가 없습니다.'} 증상 ${D.rows.length}개, 체침 증상 ${D.body.length}개를 읽었습니다.</p><ul>${bad.map(b=>`<li>${esc(b)}</li>`).join('')}</ul>`;document.querySelector('main').before(d)}
+}
+let touched=false;addEventListener('pointerdown',()=>touched=true,{once:true});
+if(SHEET)sheet();
 }
 </script></body></html>
