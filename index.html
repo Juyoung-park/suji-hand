@@ -54,7 +54,7 @@ svg{display:block;width:100%;height:auto}
 #share>div:first-child{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 #shimg{display:block;max-width:100%;max-height:46dvh;margin:0 auto 14px;border:1.5px solid var(--line);border-radius:8px}
 #share .row button{flex:1 1 calc(50% - 8px)}#share button:disabled{opacity:.5}#shsend{background:var(--pick);color:var(--pickink);border-color:var(--pick);font-weight:600}
-#shwait,#shmsg{margin-bottom:12px}#shmsg{margin:12px 0 0;font-weight:600}#share label{display:block;margin:14px 0 6px;font-size:15px;color:var(--soft)}#shlink{width:100%;min-height:44px;font-size:15px;padding:8px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg)}
+#shout{display:block;text-align:center;background:var(--pick);color:var(--pickink);font-weight:600;padding:12px;border-radius:8px;text-decoration:none}#shhelp{font-size:15px;margin:10px 0 14px}#shwait,#shmsg{margin-bottom:12px}#shmsg{margin:12px 0 0;font-weight:600}#share label{display:block;margin:14px 0 6px;font-size:15px;color:var(--soft)}#shlink{width:100%;min-height:44px;font-size:15px;padding:8px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg)}
 .lamp{cursor:pointer}.lamp:focus{outline:none}.lamp:focus-visible .halo,.lamp.on .halo{opacity:.95;stroke:#1c1a14;stroke-width:5}
 .halo{opacity:.35;animation:lit 1.6s ease-in-out infinite alternate}
 @keyframes lit{from{opacity:.18}to{opacity:.6}}
@@ -102,6 +102,7 @@ main{grid-template-columns:minmax(0,1fr)}
 </main>
 <dialog id="share" aria-labelledby="sht"><div><h2 id="sht">결과 보내기</h2><button id="shx" aria-label="닫기">닫기</button></div>
 <p id="shwait" role="status"></p><img id="shimg" alt="보낼 이미지 미리보기" hidden>
+<a id="shout" hidden>브라우저에서 열어 이미지 보내기</a><p id="shhelp" hidden>지금 화면(앱 안의 브라우저)에서는 이미지를 바로 보낼 수 없습니다. 위 버튼을 눌러도 그대로면 화면의 메뉴(⋮)에서 "다른 브라우저로 열기"를 골라 주세요.</p>
 <div class="row"><button id="shsend">이미지 보내기</button><button id="shurl">링크 보내기</button><button id="shsave">이미지 저장</button><button id="shcopy">링크 복사</button></div>
 <p id="shmsg" role="status" hidden></p><label for="shlink">링크를 열면 찾는 법과 적응증까지 볼 수 있습니다.</label><input id="shlink" readonly></dialog>
 <section class="info"><div class="wrap"><h2 id="head">이 증상의 혈자리</h2><p class="lead" id="note"></p><p class="warn" id="diff" hidden></p><ol id="pts"></ol><button id="more" hidden></button></div></section>
@@ -385,12 +386,19 @@ async function picture(){
  x.textAlign='right';x.fillText(location.host,CW-pad,c.height-58);
  return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error('blob')),'image/png'));
 }
+// 카카오톡 같은 앱 안의 화면에는 보내기 기능이 없어, 휴대폰의 브라우저로 같은 결과를 연다.
+const UA=navigator.userAgent,DROID=/Android/i.test(UA),KAKAO=/KAKAOTALK/i.test(UA),INAPP=!navigator.share&&(DROID||/iPhone|iPad|iPod/i.test(UA));
+function outside(){
+ const u=location.origin+location.pathname+'?send'+link().slice(link().indexOf('#'));
+ return KAKAO?'kakaotalk://web/openExternal?url='+encodeURIComponent(u):DROID?u.replace(/^https?:/,'intent:')+'#Intent;scheme='+location.protocol.slice(0,-1)+';action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end':'';
+}
 let pic=null,picUrl='',job=0;
 const tell=t=>{$('shmsg').textContent=t;$('shmsg').hidden=!t};
 async function openShare(){
  const id=++job,d=$('share');pic=null;tell('');$('shlink').value=link();$('shimg').hidden=true;$('shwait').hidden=false;$('shwait').textContent='이미지를 만드는 중입니다.';
  for(const b of ['shsend','shsave'])$(b).disabled=true;
  $('shsend').hidden=$('shurl').hidden=!navigator.share;
+ const out=INAPP?outside():'';$('shout').hidden=!out;if(out)$('shout').href=out;$('shhelp').hidden=!INAPP;
  if(!d.open)d.showModal();
  try{const b=await picture();if(id!==job)return;
   pic=new File([b],'수지침 '+cur.title.replace(/[\\/:*?"<>|·,()]+/g,' ').replace(/\s+/g,' ').trim().slice(0,40)+'.png',{type:'image/png'});
@@ -403,7 +411,7 @@ const send=async o=>{try{await navigator.share(o)}catch(e){if(e.name!=='AbortErr
 $('send').onclick=openShare;
 $('shsend').onclick=()=>pic&&send({files:[pic],title:cur.title,text:`${cur.title}\n${link()}`});
 $('shurl').onclick=()=>send({title:cur.title,text:cur.title,url:link()});
-$('shsave').onclick=()=>{if(!pic)return;const a=document.createElement('a');a.href=picUrl;a.download=pic.name;a.click();tell('이미지를 저장했습니다.')};
+$('shsave').onclick=()=>{if(!pic)return;const a=document.createElement('a');a.href=picUrl;a.download=pic.name;a.click();tell(INAPP?'저장을 요청했습니다. 갤러리에 없으면 이 앱이 저장을 막은 것이니 브라우저에서 열어 주세요.':'이미지를 저장했습니다.')};
 $('shcopy').onclick=async()=>{try{await navigator.clipboard.writeText(link())}catch{$('shlink').select();document.execCommand('copy')}tell('링크를 복사했습니다.')};
 $('shx').onclick=()=>$('share').close();
 $('share').onclick=e=>{if(e.target===$('share'))$('share').close()};
@@ -491,6 +499,7 @@ async function sheet(){
   const d=document.createElement('section');d.id='check';d.innerHTML=`<h2>구글 시트 점검</h2><p>${bad.length?`고칠 곳이 ${bad.length}건 있습니다.`:'문제가 없습니다.'} 증상 ${D.rows.length}개, 체침 증상 ${D.body.length}개가 있고, Unmatch List에서 번호 ${filled}개를 반영했습니다.</p><ul>${bad.map(b=>`<li>${esc(b)}</li>`).join('')}</ul>`;document.querySelector('main').before(d)}
 }
 let touched=false;addEventListener('pointerdown',()=>touched=true,{once:true});
-if(SHEET||FIX)sheet();
+const ready=SHEET||FIX?sheet():null;
+if(new URLSearchParams(location.search).has('send')){history.replaceState(null,'',location.pathname+location.hash);Promise.race([ready,new Promise(r=>setTimeout(r,2500))]).catch(()=>{}).then(openShare)}
 }
 </script></body></html>
