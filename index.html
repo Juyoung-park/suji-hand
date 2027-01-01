@@ -21,6 +21,7 @@ button[aria-pressed=true]{background:var(--pick);color:var(--pickink);border-col
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .wrap{max-width:1320px;margin:auto;padding-inline:max(16px,2.5vw)}
 header .wrap{padding-block:18px 14px}
+#acct{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;margin:8px 0 0;font-size:15.5px}#acct a,#acct button{display:inline-flex;align-items:center;min-height:36px;padding:0;border:0;background:none;color:inherit;text-decoration:underline;text-underline-offset:3px}
 nav .wrap{display:flex;gap:8px;padding-bottom:14px}
 nav button{flex:0 1 auto;border-width:2px;font-weight:600;text-align:left}
 nav i{display:inline-block;width:13px;height:13px;border-radius:50%;background:var(--m);margin-right:7px;border:1.5px solid #fff}
@@ -454,11 +455,19 @@ function csv(t){
  if(c||r.length){r.push(c);R.push(r)}
  return R;
 }
-async function tab(name,bad,id=SHEET,cols=COLS[name]){
+// 회원 기능이 켜져 있으면 서버가 구글 시트의 자료를 준다. 꺼져 있으면 null.
+const api=fetch('/api/data',{cache:'no-store'}).then(async r=>{if(r.status===401){location.replace('/login?next='+encodeURIComponent(location.pathname+location.search)+location.hash);return null}return r.ok&&(r.headers.get('Content-Type')||'').includes('json')?r.json():null}).catch(()=>null);
+api.then(a=>{if(!a||!a.member)return;const p=document.createElement('p');p.id='acct';const m=a.me;
+ p.innerHTML=m?`<span>${esc(m.name)} 님</span>${m.role==='admin'?`<a href="/admin">관리자 화면${m.wait?` (신청 ${m.wait})`:''}</a>`:''}<a href="/login?password">비밀번호 바꾸기</a><button>로그아웃</button>`:'<a href="/login">로그인 · 가입 신청</a>';
+ document.querySelector('header .wrap').append(p);if(m)p.querySelector('button').onclick=()=>fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(()=>location.reload())});
+async function tab(name,bad,id=SHEET,cols=COLS[name],own){
  try{
+  let R=own;
+  if(!R){
   const res=await fetch(`https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(name)}`,{cache:'no-store',credentials:'omit'});
   if(!res.ok)throw Error(`시트를 열 수 없습니다 (${res.status}). 공유 설정을 확인해 주세요`);
-  const R=csv(await res.text()),H=(R.shift()||[]).map(x=>x.replace(/\s+/g,' ').trim()),miss=cols.filter(c=>!H.includes(c));
+  R=csv(await res.text())}
+  R=R.slice();const H=(R.shift()||[]).map(x=>x.replace(/\s+/g,' ').trim()),miss=cols.filter(c=>!H.includes(c));
   if(miss.length)throw Error(`탭이 없거나 제목 칸이 바뀌었습니다 (없는 칸: ${miss.join(', ')})`);
   const out=R.map((r,i)=>({...Object.fromEntries(cols.map(c=>[c,(r[H.indexOf(c)]||'').trim()])),line:i+2})).filter(o=>cols.some(c=>o[c]));
   if(!out.length)throw Error('탭이 비어 있습니다');
@@ -466,7 +475,7 @@ async function tab(name,bad,id=SHEET,cols=COLS[name]){
  }catch(e){bad.push(`[${name}] ${e.message}. 이 탭은 사이트에 저장된 자료를 대신 씁니다.`);return null}
 }
 async function sheet(){
- const bad=[],[S,M,W,C,...F]=await Promise.all(Object.keys(COLS).map(n=>SHEET?tab(n,bad):null).concat(Object.entries(FIXCOLS).map(([n,c])=>FIX?tab(n,bad,FIX,c):null)));
+ const A=(await api)?.tabs,bad=[],[S,M,W,C,...F]=await Promise.all(Object.keys(COLS).map(n=>A?tab(n,bad,'',COLS[n],A[n]):SHEET?tab(n,bad):null).concat(Object.entries(FIXCOLS).map(([n,c])=>FIX&&!A?tab(n,bad,FIX,c):null)));
  const has=c=>!!(D.geo.palm.pts[c]||D.geo.back.pts[c])&&!!D.info[c];
  const codes=(v,where)=>[...new Set(v.toUpperCase().split(/[\s,·、\/()]+/).filter(Boolean))].filter(c=>has(c)||void bad.push(`${where}: "${c}"는 없는 혈자리 번호라서 뺐습니다.`));
  const ids=(T,name)=>{const u=new Set();T.forEach(o=>{let n=/^\d+$/.test(o['번호'])?+o['번호']:0;if(n&&u.has(n)){bad.push(`[${name}] ${o.line}행: 번호 ${n}이(가) 겹칩니다.`);n=0}o.id=n;if(n)u.add(n)});let k=1000;T.forEach(o=>{if(!o.id){while(u.has(k))k++;o.id=k;u.add(k)}})};
@@ -511,10 +520,10 @@ async function sheet(){
  if(/^#[sw]\d+$/.test(first)&&first!==location.hash&&(first[1]==='s'?row:wrow)(+first.slice(2))&&!touched){history.replaceState(null,'',first);route()}
  else{show();if(keep[0]&&cur.items.some(x=>x.c===keep[0])){[on,shown,view]=keep;cards();pick();tabs();both()}}
  if(new URLSearchParams(location.search).has('check')){
-  const d=document.createElement('section');d.id='check';d.innerHTML=`<h2>구글 시트 점검</h2><p>${bad.length?`고칠 곳이 ${bad.length}건 있습니다.`:'문제가 없습니다.'} 증상 ${D.rows.length}개, 체침 증상 ${D.body.length}개가 있고, Unmatch List에서 번호 ${filled}개를 반영했습니다.</p><ul>${bad.map(b=>`<li>${esc(b)}</li>`).join('')}</ul>`;document.querySelector('main').before(d)}
+  const d=document.createElement('section');d.id='check';d.innerHTML=`<h2>구글 시트 점검</h2><p>${bad.length?`고칠 곳이 ${bad.length}건 있습니다.`:'문제가 없습니다.'} 증상 ${D.rows.length}개, 체침 증상 ${D.body.length}개가 있습니다.${A?'':` Unmatch List에서 번호 ${filled}개를 반영했습니다.`}</p><ul>${bad.map(b=>`<li>${esc(b)}</li>`).join('')}</ul>`;document.querySelector('main').before(d)}
 }
 let touched=false;addEventListener('pointerdown',()=>touched=true,{once:true});
-const ready=SHEET||FIX?sheet():null;
+const ready=sheet();
 if(new URLSearchParams(location.search).has('send')){history.replaceState(null,'',location.pathname+location.hash);Promise.race([ready,new Promise(r=>setTimeout(r,2500))]).catch(()=>{}).then(openShare)}
 }
 </script></body></html>

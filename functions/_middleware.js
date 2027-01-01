@@ -1,0 +1,203 @@
+// 회원 로그인, 관리자 승인, 자료 저장을 맡는 서버 코드. 모든 요청이 여기를 먼저 거친다.
+// 비밀 값은 이 저장소에 두지 않는다. Cloudflare 설정의 DB(D1)와 SETUP_CODE를 쓴다.
+const COOKIE='__Host-suji',DAYS=90,MIN=60e3,HOUR=3600e3;
+const TABS={
+ '증상별':{cols:['번호','분류','증상','부위 버튼','치료 혈자리','함께 쓰는 혈자리','기본방','위치 메모','암기법','확인 메모'],need:['증상','치료 혈자리'],rows:1},
+ '14기맥':{cols:['혈자리 번호','이름','몸의 위치','찾는 법','적응증','고대의 혈'],need:['이름'],lock:['혈자리 번호']},
+ '체침':{cols:['번호','분류','구분','증상','혈자리'],need:['증상','혈자리'],rows:1},
+ '체침변환':{cols:['WHO 코드','혈자리','한자','기맥','수지침 번호','변환표 번호','14기맥 표 번호'],need:['혈자리'],lock:['WHO 코드']}};
+const SCHEMA=[
+ "CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT NOT NULL UNIQUE,name TEXT NOT NULL,salt TEXT NOT NULL,hash TEXT NOT NULL,role TEXT NOT NULL DEFAULT 'member',status TEXT NOT NULL DEFAULT 'pending',must INTEGER NOT NULL DEFAULT 0,created INTEGER NOT NULL,seen INTEGER)",
+ 'CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,uid INTEGER NOT NULL,exp INTEGER NOT NULL)',
+ 'CREATE TABLE IF NOT EXISTS tries(k TEXT PRIMARY KEY,n INTEGER NOT NULL,until INTEGER NOT NULL)',
+ 'CREATE TABLE IF NOT EXISTS conf(k TEXT PRIMARY KEY,v TEXT NOT NULL)',
+ 'CREATE TABLE IF NOT EXISTS cache(id INTEGER PRIMARY KEY CHECK(id=1),made INTEGER NOT NULL,got INTEGER NOT NULL,v TEXT NOT NULL)'];
+
+class Stop extends Error{constructor(status,msg){super(msg);this.status=status}}
+const enc=new TextEncoder(),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const rand=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
+const sha=async s=>hex(await crypto.subtle.digest('SHA-256',enc.encode(s)));
+// 비밀번호는 브라우저에서 PBKDF2(60만 번)로 바꿔 보낸다. 서버는 그 값을 다시 사람마다 다른 salt로 바꿔 저장한다.
+async function seal(salt,key){const k=await crypto.subtle.importKey('raw',enc.encode(salt),{name:'HMAC',hash:'SHA-256'},false,['sign']);return hex(await crypto.subtle.sign('HMAC',k,enc.encode(key)))}
+async function same(a,b){[a,b]=await Promise.all([sha(a),sha(b)]);let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0}
+const GUARD={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin'};
+const send=(o,status=200,h={})=>new Response(typeof o==='string'?o:JSON.stringify(o),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...GUARD,...h}});
+const cookie=(v,age)=>({'Set-Cookie':`${COOKIE}=${v}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`});
+
+let made;
+const init=db=>made||(made=db.batch(SCHEMA.map(s=>db.prepare(s))).catch(e=>{made=null;throw e}));
+
+async function who(req,db){
+ const t=(req.headers.get('Cookie')||'').split(/;\s*/).find(c=>c.startsWith(COOKIE+'='))?.slice(COOKIE.length+1)||'',sid=/^[0-9a-f]{64}$/.test(t)?await sha(t):'';
+ const r=await db.prepare("SELECT (SELECT v FROM conf WHERE k='lock') AS lock,u.id,u.name,u.email,u.role,u.must FROM (SELECT 1) LEFT JOIN (SELECT users.* FROM sessions JOIN users ON users.id=sessions.uid WHERE sessions.id=?1 AND sessions.exp>?2 AND users.status='ok') u").bind(sid,Date.now()).first();
+ return {locked:r?.lock==='1',me:r?.id?{id:r.id,name:r.name,email:r.email,role:r.role,must:!!r.must}:null,sid};
+}
+async function open(db,uid){
+ const t=rand(32),now=Date.now();
+ await db.batch([db.prepare('INSERT INTO sessions(id,uid,exp) VALUES(?,?,?)').bind(await sha(t),uid,now+DAYS*24*HOUR),db.prepare('UPDATE users SET seen=? WHERE id=?').bind(now,uid),db.prepare('DELETE FROM sessions WHERE exp<?').bind(now),db.prepare('DELETE FROM tries WHERE until<?').bind(now)]);
+ return cookie(t,DAYS*86400);
+}
+// 시도 횟수를 먼저 올린 뒤 비교한다. 한꺼번에 여러 번 보내도 넘어갈 수 없다.
+async function limit(db,list){
+ const now=Date.now();
+ const r=await db.batch(list.map(([k,,ms])=>db.prepare('INSERT INTO tries(k,n,until) VALUES(?1,1,?2) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN until<?3 THEN 1 ELSE n+1 END,until=CASE WHEN until<?3 THEN ?2 ELSE until END RETURNING n,until').bind(k,now+ms,now)));
+ r.forEach((x,i)=>{const {n,until}=x.results[0];if(n>list[i][1])throw new Stop(429,`시도가 너무 많습니다. ${Math.max(1,Math.ceil((until-now)/MIN))}분 뒤에 다시 해 주세요.`)});
+}
+async function body(req,url){
+ if(req.headers.get('Origin')!==url.origin||!(req.headers.get('Content-Type')||'').startsWith('application/json'))throw new Stop(403,'이 사이트에서 보낸 요청이 아닙니다.');
+ const t=await req.text();if(t.length>60000)throw new Stop(413,'내용이 너무 깁니다.');
+ try{const o=JSON.parse(t);if(o&&typeof o==='object'&&!Array.isArray(o))return o}catch{}
+ throw new Stop(400,'요청을 읽지 못했습니다.');
+}
+const email=v=>{v=String(v??'').trim().toLowerCase();if(v.length>120||!/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(v))throw new Stop(400,'이메일 주소를 확인해 주세요.');return v};
+const name=v=>{v=String(v??'').replace(/\s+/g,' ').trim();if(!v||v.length>30||!/^[\p{L}\p{N}]/u.test(v))throw new Stop(400,'이름을 확인해 주세요.');return v};
+const key=v=>{if(!/^[0-9a-f]{64}$/.test(v||''))throw new Stop(400,'비밀번호를 읽지 못했습니다. 화면을 새로 고쳐 주세요.');return v};
+const conf=async(db,k)=>(await db.prepare('SELECT v FROM conf WHERE k=?').bind(k).first())?.v;
+const put=(db,k,v)=>v==null?db.prepare('DELETE FROM conf WHERE k=?').bind(k):db.prepare('INSERT INTO conf(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=?2').bind(k,v);
+const noAdmin="NOT EXISTS(SELECT 1 FROM users WHERE role='admin' AND status='ok')";
+
+// 구글 시트 쪽 스크립트를 부른다.
+async function script(link,msg,ms=25000){
+ let r,t;
+ try{r=await fetch(link.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...msg,key:link.key}),signal:AbortSignal.timeout(ms)});t=await r.text()}
+ catch{throw new Stop(502,'구글 시트가 답하지 않습니다. 저장됐는지 새로 고쳐 확인해 주세요.')}
+ let o;try{o=JSON.parse(t)}catch{throw new Stop(502,'구글 시트 연결 주소가 맞지 않거나 접근이 막혀 있습니다. 배포할 때 액세스 권한을 "모든 사용자"로 했는지 확인해 주세요.')}
+ if(!o.ok)throw new Stop(o.code==='conflict'?409:o.code==='key'?502:400,o.error||'구글 시트에 저장하지 못했습니다.');
+ return o;
+}
+async function keep(db,o){
+ for(const [t,d] of Object.entries(TABS)){const head=o.tabs?.[t]?.[0]||[],miss=d.cols.filter(c=>!head.includes(c));if(miss.length)throw new Stop(400,`구글 시트의 "${t}" 탭이 없거나 제목 칸이 바뀌었습니다 (없는 칸: ${miss.join(', ')}).`);if(o.tabs[t].length<2)throw new Stop(400,`구글 시트의 "${t}" 탭이 비어 있습니다.`)}
+ const v=JSON.stringify(o.tabs);if(enc.encode(v).length>19e5)throw new Stop(400,'구글 시트의 자료가 너무 큽니다.');
+ await db.prepare('INSERT INTO cache(id,made,got,v) VALUES(1,?1,?2,?3) ON CONFLICT(id) DO UPDATE SET made=?1,got=?2,v=?3 WHERE made<=?1').bind(o.made,Date.now(),v).run();
+ return v;
+}
+const link=async db=>{const v=await conf(db,'sheet');return v?JSON.parse(v):null};
+async function tabs(db,ctx,fresh){
+ const l=await link(db);if(!l)return 'null';
+ const c=await db.prepare('SELECT got,v FROM cache WHERE id=1').first(),age=c?Date.now()-c.got:Infinity;
+ const load=ms=>script(l,{op:'read'},ms).then(o=>keep(db,o));
+ if(fresh)return load();
+ if(age<MIN)return c.v;
+ if(age<10*MIN){ctx.waitUntil(load().catch(()=>{}));return c.v}
+ try{return await load(c?7000:25000)}catch(e){if(c)return c.v;return 'null'}
+}
+
+async function api(path,req,url,env,ctx,st){
+ const db=env.DB,{me,locked}=st,ip=await sha('ip:'+(req.headers.get('CF-Connecting-IP')||'')),post=req.method==='POST';
+ if(!post&&req.method!=='GET')throw new Stop(405,'지원하지 않는 요청입니다.');
+ if(path==='state'&&!post){const r=await db.prepare(`SELECT ${noAdmin} AS s`).first();return send({ready:true,setup:!!r.s,code:String(env.SETUP_CODE||'').length>=12,locked,me:me&&{name:me.name,email:me.email,role:me.role,must:me.must}})}
+ if(path==='data'&&!post){
+  if(locked&&(!me||me.must))throw new Stop(401,'로그인이 필요합니다.');
+  const admin=me?.role==='admin'&&!me.must,v=await tabs(db,ctx,admin&&url.searchParams.has('fresh'));
+  const n=await db.prepare(`SELECT ${noAdmin} AS s,(SELECT COUNT(*) FROM users WHERE status='pending') AS w`).first();
+  return send(`{"member":${!n.s},"locked":${locked},"me":${JSON.stringify(me&&{name:me.name,role:me.role,...(admin?{wait:n.w}:{})})},"tabs":${v}}`);
+ }
+ if(post&&path==='setup'){
+  const b=await body(req,url),code=String(env.SETUP_CODE||'').trim();await limit(db,[['setup',20,HOUR],['setup:'+ip,10,HOUR]]);
+  if(code.length<12)throw new Stop(503,'Cloudflare에 SETUP_CODE가 아직 없거나 12자보다 짧습니다.');
+  if(!await same(code,String(b.code??'').trim()))throw new Stop(403,'설정 코드가 맞지 않습니다.');
+  const salt=rand(16),r=await db.prepare(`INSERT INTO users(email,name,salt,hash,role,status,created) SELECT ?1,?2,?3,?4,'admin','ok',?5 WHERE ${noAdmin} ON CONFLICT(email) DO UPDATE SET name=?2,salt=?3,hash=?4,role='admin',status='ok',must=0 RETURNING id`).bind(email(b.email),name(b.name),salt,await seal(salt,key(b.key)),Date.now()).first();
+  if(!r)throw new Stop(409,'관리자가 이미 있습니다.');
+  await db.prepare('DELETE FROM sessions WHERE uid=?').bind(r.id).run();
+  return send({ok:true},200,await open(db,r.id));
+ }
+ if(post&&path==='signup'){
+  const b=await body(req,url);await limit(db,[['signup:'+ip,40,HOUR],['signup',200,24*HOUR]]);
+  const s=await db.prepare(`SELECT ${noAdmin} AS s,(SELECT COUNT(*) FROM users WHERE status='pending') AS w`).first();
+  if(s.s)throw new Stop(503,'아직 가입을 받지 않습니다.');if(s.w>=100)throw new Stop(503,'기다리는 신청이 많습니다. 관리자에게 알려 주세요.');
+  const salt=rand(16);
+  await db.prepare('INSERT OR IGNORE INTO users(email,name,salt,hash,created) VALUES(?,?,?,?,?)').bind(email(b.email),name(b.name),salt,await seal(salt,key(b.key)),Date.now()).run();
+  return send({ok:true});
+ }
+ if(post&&path==='login'){
+  const b=await body(req,url),e=email(b.email),k=key(b.key),id=await sha(e),mine=`login:${id}:${ip}`;
+  await limit(db,[[mine,8,15*MIN],['login:'+ip,80,15*MIN],['mail:'+id,40,HOUR]]);
+  const u=await db.prepare('SELECT * FROM users WHERE email=?').bind(e).first(),ok=await same(await seal(u?.salt||'0',k),u?.hash||'');
+  if(!u||!ok)throw new Stop(401,'이메일이나 비밀번호가 맞지 않습니다.');
+  await db.prepare('DELETE FROM tries WHERE k=?').bind(mine).run();
+  if(u.status==='pending')throw new Stop(403,'관리자의 승인을 기다리고 있습니다. 승인되면 로그인할 수 있습니다.');
+  if(u.status!=='ok')throw new Stop(403,'지금은 이용할 수 없는 계정입니다. 관리자에게 문의해 주세요.');
+  return send({ok:true,must:!!u.must},200,await open(db,u.id));
+ }
+ if(post&&path==='logout'){await body(req,url);if(st.sid)await db.prepare('DELETE FROM sessions WHERE id=?').bind(st.sid).run();return send({ok:true},200,cookie('',0))}
+ if(!me)throw new Stop(401,'로그인이 필요합니다.');
+ if(post&&path==='password'){
+  const b=await body(req,url);await limit(db,[['pw:'+me.id,10,15*MIN]]);
+  const u=await db.prepare('SELECT salt,hash FROM users WHERE id=?').bind(me.id).first();
+  if(!await same(await seal(u.salt,key(b.old)),u.hash))throw new Stop(403,'지금 비밀번호가 맞지 않습니다.');
+  if(b.old===b.key)throw new Stop(400,'지금과 다른 비밀번호를 정해 주세요.');
+  const salt=rand(16);
+  await db.batch([db.prepare('UPDATE users SET salt=?,hash=?,must=0 WHERE id=?').bind(salt,await seal(salt,key(b.key)),me.id),db.prepare('DELETE FROM sessions WHERE uid=?').bind(me.id)]);
+  return send({ok:true},200,await open(db,me.id));
+ }
+ // 여기부터는 관리자만
+ if(me.role!=='admin'||me.must)throw new Stop(403,'관리자만 쓸 수 있습니다.');
+ if(path==='admin/state'&&!post){
+  const [u,l]=await Promise.all([db.prepare("SELECT id,email,name,role,status,must,created,seen FROM users ORDER BY status='pending' DESC,name").all(),link(db)]);
+  return send({me:me.id,name:me.name,locked,users:u.results,sheet:l?{on:true,link:l.link||''}:{on:false}});
+ }
+ if(!post)throw new Stop(404,'없는 기능입니다.');
+ const b=await body(req,url);
+ if(path==='admin/user'){
+  const id=Number(b.id);if(id===me.id)throw new Stop(400,'자기 계정은 여기서 바꿀 수 없습니다.');
+  const u=await db.prepare('SELECT id FROM users WHERE id=?').bind(id).first();if(!u)throw new Stop(404,'없는 회원입니다. 화면을 새로 고쳐 주세요.');
+  const set=(s,...v)=>db.prepare(`UPDATE users SET ${s} WHERE id=?`).bind(...v,id),out=db.prepare('DELETE FROM sessions WHERE uid=?').bind(id);
+  if(b.op==='approve')await set("status='ok'").run();
+  else if(b.op==='off')await db.batch([set("status='off',role='member'"),out]);
+  else if(b.op==='delete')await db.batch([out,db.prepare('DELETE FROM users WHERE id=?').bind(id)]);
+  else if(b.op==='admin')await db.prepare("UPDATE users SET role='admin' WHERE id=? AND status='ok'").bind(id).run();
+  else if(b.op==='member')await set("role='member'").run();
+  else if(b.op==='reset'){const salt=rand(16);await db.batch([set('salt=?,hash=?,must=1',salt,await seal(salt,key(b.key))),out])}
+  else throw new Stop(400,'없는 기능입니다.');
+  return send({ok:true});
+ }
+ if(path==='admin/lock'){await put(db,'lock',b.on===true?'1':null).run();return send({ok:true})}
+ if(path==='admin/sheet'){
+  if(b.off===true){await db.batch([put(db,'sheet',null),db.prepare('DELETE FROM cache')]);return send({ok:true})}
+  const l={url:String(b.url||'').trim(),key:String(b.key||'').trim()};
+  if(!/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/.test(l.url)&&!(env.TEST_SCRIPT&&l.url===env.TEST_SCRIPT))throw new Stop(400,'웹 앱 주소는 https://script.google.com/ 으로 시작하고 /exec 로 끝나야 합니다.');
+  if(l.key.length<32)throw new Stop(400,'연결 키를 끝까지 붙여 넣어 주세요.');
+  const o=await script(l,{op:'read'});l.link=/^https:\/\/docs\.google\.com\//.test(o.link||'')?o.link:'';
+  await db.prepare('DELETE FROM cache').run();await keep(db,o);await put(db,'sheet',JSON.stringify(l)).run();
+  return send({ok:true});
+ }
+ if(path==='admin/data'){
+  const t=Object.hasOwn(TABS,b.tab)?TABS[b.tab]:null;if(!t||!['add','update','delete'].includes(b.op)||(b.op!=='update'&&!t.rows))throw new Stop(400,'할 수 없는 작업입니다.');
+  const pickCols=(o,what)=>Object.fromEntries(t.cols.map(c=>{const v=String(o?.[c]??'').replace(/\r\n?/g,'\n').trim();if(v.length>3000)throw new Stop(400,`"${c}" 칸이 너무 깁니다.`);if(what&&/^[=+']/.test(v))throw new Stop(400,`"${c}" 칸은 =, +, ' 기호로 시작할 수 없습니다.`);return [c,v]}));
+  const msg={op:b.op,tab:b.tab,who:me.name};
+  if(b.op!=='add'){msg.before=pickCols(b.before);msg.line=Number(b.line)||0}
+  if(b.op!=='delete'){msg.values=pickCols(b.values,true);if(b.op==='add')delete msg.values['번호'];
+   const miss=t.need.filter(c=>!msg.values[c]);if(miss.length)throw new Stop(400,`"${miss[0]}" 칸을 채워 주세요.`);
+   if(b.op==='update')for(const c of [...(t.lock||[]),...(t.rows?['번호']:[])])msg.values[c]=msg.before[c]}
+  const l=await link(db);if(!l)throw new Stop(409,'구글 시트를 먼저 연결해 주세요.');
+  const o=await script(l,msg);
+  return send(`{"ok":true,"tabs":${await keep(db,o)}}`);
+ }
+ throw new Stop(404,'없는 기능입니다.');
+}
+
+export async function onRequest(ctx){
+ const {request:req,env,next}=ctx,url=new URL(req.url);
+ let path;try{path=decodeURIComponent(url.pathname)}catch{return new Response('Bad request',{status:400})}
+ const isApi=/^\/api(\/|$)/.test(path);
+ if(!env.DB)return isApi?send({ready:false,error:'아직 준비 중입니다. Cloudflare에서 데이터베이스를 DB라는 이름으로 연결하고 다시 배포해 주세요.'},path==='/api/state'||path==='/api/data'?200:503):next();
+ try{
+  await init(env.DB);
+  const st=await who(req,env.DB);
+  if(isApi)return await api(path.slice(5),req,url,env,ctx,st);
+  const admin=/^\/admin/i.test(path),login=path==='/login'||path==='/login.html',ok=st.me&&!st.me.must;
+  if(!login&&((st.locked&&!ok)||(admin&&!(ok&&st.me.role==='admin')))){
+   if(admin&&ok)return new Response(null,{status:302,headers:{Location:'/','Cache-Control':'no-store'}});
+   if(admin||(req.headers.get('Accept')||'').includes('text/html'))return new Response(null,{status:302,headers:{Location:'/login?next='+encodeURIComponent(url.pathname+url.search),'Cache-Control':'no-store'}});
+   return new Response('로그인이 필요합니다.',{status:401,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
+  }
+  const r=await next(),out=new Response(r.body,r);
+  for(const [k,v] of Object.entries(GUARD))out.headers.set(k,v);
+  if(st.locked||admin||login)out.headers.set('Cache-Control','private, no-cache');
+  return out;
+ }catch(e){
+  if(e instanceof Stop)return send({error:e.message},e.status);
+  console.error(e&&e.message);
+  return isApi?send({error:'잠시 문제가 생겼습니다. 조금 뒤에 다시 해 주세요.'},500):new Response('잠시 문제가 생겼습니다. 조금 뒤에 다시 열어 주세요.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
+ }
+}
