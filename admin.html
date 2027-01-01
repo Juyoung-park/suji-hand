@@ -52,14 +52,14 @@ const SETS={
  '14기맥':{label:'14기맥',title:r=>r['혈자리 번호']+' '+r['이름'],sub:r=>[r['적응증']],big:['몸의 위치','찾는 법','적응증','고대의 혈'],need:['이름'],lock:['혈자리 번호'],note:'새 번호는 손 그림에 위치를 먼저 넣어야 해서 여기서는 추가할 수 없습니다.'},
  '체침':{label:'체침 증상',add:1,title:r=>r['증상'],sub:r=>[r['분류'],r['혈자리']],who:['혈자리'],big:['혈자리'],list:['분류','구분'],need:['증상','혈자리'],hide:['번호'],hint:{'혈자리':'예: 백회(GV20), 풍지(GB20)'}},
  '체침변환':{label:'체침 변환',title:r=>r['혈자리']+(r['WHO 코드']?' ('+r['WHO 코드']+')':''),sub:r=>[r['수지침 번호']?'수지침 '+r['수지침 번호']:'수지침 번호 없음'],codes:['수지침 번호','변환표 번호','14기맥 표 번호'],need:['혈자리'],lock:['WHO 코드'],hint:{'수지침 번호':'사이트는 이 번호로 손 그림에 표시합니다. 비우면 표시하지 않습니다.'},note:'수지침 번호가 비어 있는 혈자리를 여기서 채울 수 있습니다.'}};
-let S,D=null,now='회원',word='',only=false,derr='';
+let S,D=null,N=[],now=location.hash==='#notice'?'공지':'회원',word='',only=false,derr='';
 let timer;const say=(t,ms=4500)=>{$('msg').textContent=t;$('msg').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('msg').hidden=true,ms)};
 function take(t){D=t&&Object.fromEntries(Object.entries(t).map(([k,[h,...r]])=>[k,r.map((x,i)=>({...Object.fromEntries(h.map((c,j)=>[c,x[j]])),_line:i+2})).filter(o=>h.some(c=>String(o[c]).trim()))]))}
-async function load(){S=await call('admin/state')}
+async function load(){[S,{posts:N}]=await Promise.all([call('admin/state'),call('posts')])}
 async function data(){derr='';try{take((await call('data?fresh')).tabs)}catch(e){D=null;derr=e.message}}
 const out=e=>{if(e.status===401)location.href='/login?next=/admin';say(e.message,8000)};
-function tabs(){const w=S.users.filter(u=>u.status==='pending').length;$('tabs').innerHTML=['회원',...Object.keys(SETS),'설정'].map(k=>`<button data-t="${k}" aria-pressed="${k===now}">${SETS[k]?.label||k}${k==='회원'&&w?` (신청 ${w})`:''}</button>`).join('');$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{now=b.dataset.t;word='';only=false;draw()})}
-function draw(){tabs();now==='회원'?members():now==='설정'?settings():table()}
+function tabs(){const w=S.users.filter(u=>u.status==='pending').length;$('tabs').innerHTML=['회원','공지',...Object.keys(SETS),'설정'].map(k=>`<button data-t="${k}" aria-pressed="${k===now}">${SETS[k]?.label||k}${k==='회원'&&w?` (신청 ${w})`:''}</button>`).join('');$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{now=b.dataset.t;word='';only=false;draw()})}
+function draw(){tabs();now==='회원'?members():now==='공지'?notices():now==='설정'?settings():table()}
 const day=t=>t?new Date(t).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'}):'';
 function members(){
  const names={pending:'승인 대기',off:'이용 중지'};
@@ -85,6 +85,26 @@ function settings(){
  $('pw').onclick=()=>location.href='/login?password';$('bye').onclick=async()=>{try{await call('logout',{});location.href='/login'}catch(e){out(e)}};
  if($('cut'))$('cut').onclick=()=>ask(['시트 연결을 끊을까요?','시트의 내용은 그대로 남지만, 사이트는 처음 저장된 자료로 돌아갑니다.','연결 끊기'],async()=>{await call('admin/sheet',{off:true});D=null;await load();draw();$('dlg').close()});
  if($('sf'))$('sf').onsubmit=async e=>{e.preventDefault();$('sb').disabled=true;$('sb').textContent='확인하고 있습니다…';$('se').textContent='';try{await call('admin/sheet',{url:$('su').value,key:$('sk').value});await load();await data();draw();say('구글 시트를 연결했습니다.')}catch(x){if(x.status===401)return out(x);$('se').textContent=x.message;$('sb').disabled=false;$('sb').textContent='연결하기'}};
+}
+function notices(){
+ $('main').innerHTML=`<div class="bar"><button class="go" id="add">공지 쓰기</button><a href="/notice" target="_blank" rel="noopener">공지 화면 보기</a></div><p class="soft">봉사 일정, 교육 일정, 홍보 글을 올리면 사이트 맨 위의 "공지 · 봉사 안내"에 나옵니다.</p><ul class="list">${N.map(p=>`<li><div><b>${esc(p.title)}</b><span class="tag">${esc(p.kind)}</span>${p.pin?'<span class="tag">맨 위</span>':''}<span class="soft">${p.pub?'누구나 봄':'회원만 봄'} · ${esc([p.at,p.place].filter(Boolean).join(' · ')||day(p.created))}</span></div><div class="acts"><button data-id="${p.id}">고치기</button></div></li>`).join('')||'<li>아직 올린 글이 없습니다.</li>'}</ul>`;
+ $('add').onclick=()=>write(null);$('main').querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>write(N.find(p=>p.id==b.dataset.id)));
+}
+function write(p){
+ const d=$('dlg'),v=p||{kind:'봉사'},box='style="width:20px;height:20px;min-height:0;vertical-align:-4px;margin:0 8px 0 0"',thin='style="font-weight:400;margin:6px 0"';
+ d.innerHTML=`<form id="nf"><h2 id="dh">${p?'공지 고치기':'공지 쓰기'}</h2><label id="kl" style="margin-top:0">구분</label><div class="bar" role="group" aria-labelledby="kl" style="margin:0">${['봉사','교육','공지','홍보'].map(k=>`<button type="button" data-k="${k}" aria-pressed="${k===v.kind}">${k}</button>`).join('')}</div>
+<label for="nt">제목 (꼭 적기)</label><input id="nt" maxlength="100" value="${esc(v.title)}" autocomplete="off"><label for="na">일시</label><input id="na" maxlength="200" value="${esc(v.at)}" placeholder="예: 매월 둘째 토요일 오후 2시" autocomplete="off"><label for="np">장소</label><input id="np" maxlength="200" value="${esc(v.place)}" autocomplete="off">
+<label for="nb">내용</label><textarea id="nb" rows="6" maxlength="5000">${esc(v.body)}</textarea><label for="nl">링크</label><input id="nl" inputmode="url" maxlength="500" value="${esc(v.link)}" placeholder="https://" autocomplete="off"><p class="soft" style="margin:4px 0 0">신청서, 지도, 카페 글 같은 주소가 있으면 넣습니다.</p>
+<label id="wl">볼 수 있는 사람</label><label ${thin}><input type="radio" name="pub" value="0" ${v.pub?'':'checked'} ${box}>회원만</label><label ${thin}><input type="radio" name="pub" value="1" ${v.pub?'checked':''} ${box}>누구나 (로그인하지 않아도 보입니다)</label>
+<label ${thin}><input type="checkbox" id="ni" ${v.pin?'checked':''} ${box}>맨 위에 두기</label>
+<p class="err" id="de" role="alert" style="margin:14px 0 0"></p><div class="end"><button class="go" id="ok">${p?'저장':'올리기'}</button>${p?'<button type="button" class="bad" id="rm">삭제</button>':''}<button type="button" id="no">취소</button></div></form>`;
+ let kind=v.kind;d.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{kind=b.dataset.k;d.querySelectorAll('[data-k]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+ const go=async(m,done)=>{d.querySelectorAll('button').forEach(x=>x.disabled=true);$('de').textContent='';try{await call('admin/post',m);await load();d.close();draw();say(done)}catch(e){if(e.status===401)return out(e);d.querySelectorAll('button').forEach(x=>x.disabled=false);$('de').textContent=e.message}};
+ $('no').onclick=()=>d.close();
+ $('nf').onsubmit=e=>{e.preventDefault();let link=$('nl').value.trim();if(link&&!/^[a-z]+:/i.test(link))link='https://'+link;if(!$('nt').value.trim())return $('de').textContent='"제목" 칸을 채워 주세요.';
+  go({op:'save',id:p?.id,kind,title:$('nt').value,at:$('na').value,place:$('np').value,body:$('nb').value,link,pub:d.querySelector('[name=pub]:checked').value==='1',pin:$('ni').checked},p?'저장했습니다.':'공지를 올렸습니다.')};
+ if($('rm'))$('rm').onclick=()=>{const b=$('rm');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='정말 삭제할까요? 되돌릴 수 없습니다';return}go({op:'delete',id:p.id},'삭제했습니다.')};
+ d.showModal();
 }
 const split=v=>[...new Set(String(v).toUpperCase().split(/[\s,·、\/()]+/).filter(Boolean))];
 function points(v){const by={},ok=new Set();(D['체침변환']||[]).forEach(r=>{if(r['WHO 코드'])ok.add(r['WHO 코드'].toUpperCase());(by[r['혈자리']]=by[r['혈자리']]||[]).push(r['WHO 코드'])});return String(v).split(/[,\n]+/).map(x=>x.trim()).filter(Boolean).map(x=>{const k=(/[A-Z]{2}\d+/.exec(x.toUpperCase())||[])[0];return [x,k&&ok.has(k)?'':(by[x]||[]).length===1?'':(by[x]||[]).length?`${by[x].join(' 또는 ')} 중 하나를 괄호에 적어 주세요`:'체침 변환 표에 없습니다']})}

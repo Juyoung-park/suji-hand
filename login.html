@@ -12,11 +12,12 @@ button.bad{color:var(--red);border-color:currentColor}
 input,textarea{width:100%;min-height:46px;padding:8px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg)}textarea{display:block;resize:vertical;line-height:1.5}
 :is(a,button,input,textarea):focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 label{display:block;font-weight:600;margin:14px 0 5px}.soft{color:var(--soft);font-size:15px}.err{color:var(--red);font-weight:600}[hidden]{display:none!important}
+.club{margin:0 0 6px;font-weight:600;color:var(--red)}
 main{max-width:460px;margin:0 auto;padding:clamp(28px,8vh,80px) 22px 60px}h1{margin-bottom:22px}
 form{background:var(--field);padding:22px;border-radius:12px}form .go{width:100%;margin-top:20px;min-height:50px}form label:first-of-type{margin-top:0}
 .tabs{display:flex;gap:8px;margin-bottom:14px}.tabs button{flex:1}#msg:empty{display:none}#msg{margin:16px 0 0}
 </style></head><body>
-<main><h1>고려수지침 혈자리 찾기</h1>
+<main><p class="club">♡가톨릭 수지침 봉사회♡</p><h1>고려수지침 혈자리 찾기</h1>
 <div class="tabs" id="tabs" hidden><button id="t-login">로그인</button><button id="t-signup">가입 신청</button></div>
 <form id="f" hidden><h2 id="h"></h2><p class="soft" id="lead"></p>
 <div data-in="setup"><label for="code">설정 코드</label><input id="code" type="password" autocomplete="off"><p class="soft">Cloudflare에 SETUP_CODE로 넣은 값입니다.</p></div>
@@ -27,7 +28,7 @@ form{background:var(--field);padding:22px;border-radius:12px}form .go{width:100%
 <label for="pw2" id="pw2l">새 비밀번호 확인</label><input id="pw2" type="password" autocomplete="new-password"></div>
 <label style="font-weight:400"><input id="see" type="checkbox" style="width:20px;min-height:20px;height:20px;vertical-align:-4px;margin:0 6px 0 0">비밀번호 보기</label>
 <button class="go" id="go"></button></form>
-<p id="msg" role="status"></p><p class="soft" id="foot" style="margin-top:16px"></p></main>
+<p id="msg" role="status"></p><p id="news" style="margin:16px 0 0" hidden><a href="/notice">공지 · 봉사 안내 보기</a></p><p class="soft" id="foot" style="margin-top:16px"></p></main>
 <script>
 const $=i=>document.getElementById(i);
 // 비밀번호 원문은 이 기기를 떠나지 않는다. 60만 번 바꾼 값만 서버로 간다.
@@ -72,7 +73,7 @@ $('f').onsubmit=async ev=>{ev.preventDefault();
   else{await call('password',{old:await kdf(mail,$('old').value),key});leave()}
  }catch(e){say(e.message,1)}
  $('go').disabled=false};
-call('state').then(s=>{st=s;
+call('state').then(s=>{st=s;$('news').hidden=!s.posts;
  if(!s.ready)return say('아직 로그인 기능을 준비하고 있습니다. 지금은 로그인 없이 볼 수 있습니다.');
  if(s.setup)return s.code?go('setup'):say('첫 관리자를 만들려면 Cloudflare의 Variables and Secrets에 SETUP_CODE(12자 이상)를 넣고 다시 배포해 주세요.');
  if(s.me&&(s.me.must||new URLSearchParams(location.search).has('password')))return go('change');

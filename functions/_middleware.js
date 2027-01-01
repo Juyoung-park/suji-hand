@@ -10,6 +10,7 @@ const SCHEMA=[
  "CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT NOT NULL UNIQUE,name TEXT NOT NULL,salt TEXT NOT NULL,hash TEXT NOT NULL,role TEXT NOT NULL DEFAULT 'member',status TEXT NOT NULL DEFAULT 'pending',must INTEGER NOT NULL DEFAULT 0,created INTEGER NOT NULL,seen INTEGER)",
  'CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,uid INTEGER NOT NULL,exp INTEGER NOT NULL)',
  'CREATE TABLE IF NOT EXISTS tries(k TEXT PRIMARY KEY,n INTEGER NOT NULL,until INTEGER NOT NULL)',
+ "CREATE TABLE IF NOT EXISTS posts(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT NOT NULL,title TEXT NOT NULL,at TEXT NOT NULL DEFAULT '',place TEXT NOT NULL DEFAULT '',body TEXT NOT NULL DEFAULT '',link TEXT NOT NULL DEFAULT '',pub INTEGER NOT NULL DEFAULT 0,pin INTEGER NOT NULL DEFAULT 0,writer TEXT NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL)",
  'CREATE TABLE IF NOT EXISTS conf(k TEXT PRIMARY KEY,v TEXT NOT NULL)',
  'CREATE TABLE IF NOT EXISTS cache(id INTEGER PRIMARY KEY CHECK(id=1),made INTEGER NOT NULL,got INTEGER NOT NULL,v TEXT NOT NULL)'];
 
@@ -54,6 +55,8 @@ const name=v=>{v=String(v??'').replace(/\s+/g,' ').trim();if(!v||v.length>30||!/
 const key=v=>{if(!/^[0-9a-f]{64}$/.test(v||''))throw new Stop(400,'비밀번호를 읽지 못했습니다. 화면을 새로 고쳐 주세요.');return v};
 const conf=async(db,k)=>(await db.prepare('SELECT v FROM conf WHERE k=?').bind(k).first())?.v;
 const put=(db,k,v)=>v==null?db.prepare('DELETE FROM conf WHERE k=?').bind(k):db.prepare('INSERT INTO conf(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=?2').bind(k,v);
+const POSTS='SELECT id,kind,title,at,place,body,link,pub,pin,created,updated FROM posts',ORDER=' ORDER BY pin DESC,created DESC,id DESC';
+const KINDS=['봉사','교육','공지','홍보'];
 const noAdmin="NOT EXISTS(SELECT 1 FROM users WHERE role='admin' AND status='ok')";
 
 // 구글 시트 쪽 스크립트를 부른다.
@@ -85,12 +88,17 @@ async function tabs(db,ctx,fresh){
 async function api(path,req,url,env,ctx,st){
  const db=env.DB,{me,locked}=st,ip=await sha('ip:'+(req.headers.get('CF-Connecting-IP')||'')),post=req.method==='POST';
  if(!post&&req.method!=='GET')throw new Stop(405,'지원하지 않는 요청입니다.');
- if(path==='state'&&!post){const r=await db.prepare(`SELECT ${noAdmin} AS s`).first();return send({ready:true,setup:!!r.s,code:String(env.SETUP_CODE||'').length>=12,locked,me:me&&{name:me.name,email:me.email,role:me.role,must:me.must}})}
+ if(path==='state'&&!post){const r=await db.prepare(`SELECT ${noAdmin} AS s,(SELECT COUNT(*) FROM posts WHERE pub=1) AS p`).first();return send({ready:true,posts:r.p,setup:!!r.s,code:String(env.SETUP_CODE||'').length>=12,locked,me:me&&{name:me.name,email:me.email,role:me.role,must:me.must}})}
+ if(path==='posts'&&!post){
+  // 회원만 보는 글은 로그인하지 않은 사람에게 있다는 것도 알리지 않는다.
+  const ok=me&&!me.must,r=await db.prepare(POSTS+(ok?'':' WHERE pub=1')+ORDER).all();
+  return send({ready:true,me:ok?{name:me.name,role:me.role}:null,posts:r.results});
+ }
  if(path==='data'&&!post){
   if(locked&&(!me||me.must))throw new Stop(401,'로그인이 필요합니다.');
   const admin=me?.role==='admin'&&!me.must,v=await tabs(db,ctx,admin&&url.searchParams.has('fresh'));
-  const n=await db.prepare(`SELECT ${noAdmin} AS s,(SELECT COUNT(*) FROM users WHERE status='pending') AS w`).first();
-  return send(`{"member":${!n.s},"locked":${locked},"me":${JSON.stringify(me&&{name:me.name,role:me.role,...(admin?{wait:n.w}:{})})},"tabs":${v}}`);
+  const n=await db.prepare(`SELECT ${noAdmin} AS s,(SELECT COUNT(*) FROM users WHERE status='pending') AS w,(SELECT COUNT(*) FROM posts WHERE pub=1 OR ?1) AS p,(SELECT MAX(updated) FROM posts WHERE pub=1 OR ?1) AS l`).bind(me&&!me.must?1:0).first();
+  return send(`{"posts":${n.p},"last":${n.l||0},"member":${!n.s},"locked":${locked},"me":${JSON.stringify(me&&{name:me.name,role:me.role,...(admin?{wait:n.w}:{})})},"tabs":${v}}`);
  }
  if(post&&path==='setup'){
   const b=await body(req,url),code=String(env.SETUP_CODE||'').trim();await limit(db,[['setup',20,HOUR],['setup:'+ip,10,HOUR]]);
@@ -151,6 +159,19 @@ async function api(path,req,url,env,ctx,st){
   else throw new Stop(400,'없는 기능입니다.');
   return send({ok:true});
  }
+ if(path==='admin/post'){
+  const id=Number(b.id)||0;
+  if(b.op==='delete'){await db.prepare('DELETE FROM posts WHERE id=?').bind(id).run();return send({ok:true})}
+  if(b.op!=='save')throw new Stop(400,'없는 기능입니다.');
+  const s=(k,label,max)=>{const v=String(b[k]??'').replace(/\r\n?/g,'\n').trim();if(v.length>max)throw new Stop(400,`"${label}" 칸은 ${max}자까지 적을 수 있습니다.`);return v};
+  const title=s('title','제목',100),at=s('at','일시',200),place=s('place','장소',200),text=s('body','내용',5000);let l=s('link','링크',500);
+  if(!title)throw new Stop(400,'"제목" 칸을 채워 주세요.');if(!KINDS.includes(b.kind))throw new Stop(400,'구분을 골라 주세요.');
+  if(l){try{const u=new URL(l);if(!/^https?:$/.test(u.protocol)||u.username)throw 0;l=u.href}catch{throw new Stop(400,'링크는 https:// 로 시작하는 주소로 적어 주세요.')}}
+  const v=[b.kind,title,at,place,text,l,b.pub===true?1:0,b.pin===true?1:0,me.name,Date.now()];
+  const r=id?await db.prepare('UPDATE posts SET kind=?1,title=?2,at=?3,place=?4,body=?5,link=?6,pub=?7,pin=?8,writer=?9,updated=?10 WHERE id=?11 RETURNING id').bind(...v,id).first():await db.prepare('INSERT INTO posts(kind,title,at,place,body,link,pub,pin,writer,created,updated) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10) RETURNING id').bind(...v).first();
+  if(!r)throw new Stop(404,'이미 지워진 글입니다.');
+  return send({ok:true,id:r.id});
+ }
  if(path==='admin/lock'){await put(db,'lock',b.on===true?'1':null).run();return send({ok:true})}
  if(path==='admin/sheet'){
   if(b.off===true){await db.batch([put(db,'sheet',null),db.prepare('DELETE FROM cache')]);return send({ok:true})}
@@ -180,12 +201,12 @@ export async function onRequest(ctx){
  const {request:req,env,next}=ctx,url=new URL(req.url);
  let path;try{path=decodeURIComponent(url.pathname)}catch{return new Response('Bad request',{status:400})}
  const isApi=/^\/api(\/|$)/.test(path);
- if(!env.DB)return isApi?send({ready:false,error:'아직 준비 중입니다. Cloudflare에서 데이터베이스를 DB라는 이름으로 연결하고 다시 배포해 주세요.'},path==='/api/state'||path==='/api/data'?200:503):next();
+ if(!env.DB)return isApi?send({ready:false,error:'아직 준비 중입니다. Cloudflare에서 데이터베이스를 DB라는 이름으로 연결하고 다시 배포해 주세요.'},path==='/api/state'||path==='/api/data'||path==='/api/posts'?200:503):next();
  try{
   await init(env.DB);
   const st=await who(req,env.DB);
   if(isApi)return await api(path.slice(5),req,url,env,ctx,st);
-  const admin=/^\/admin/i.test(path),login=path==='/login'||path==='/login.html',ok=st.me&&!st.me.must;
+  const admin=/^\/admin/i.test(path),login=['/login','/login.html','/notice','/notice.html'].includes(path),ok=st.me&&!st.me.must;
   if(!login&&((st.locked&&!ok)||(admin&&!(ok&&st.me.role==='admin')))){
    if(admin&&ok)return new Response(null,{status:302,headers:{Location:'/','Cache-Control':'no-store'}});
    if(admin||(req.headers.get('Accept')||'').includes('text/html'))return new Response(null,{status:302,headers:{Location:'/login?next='+encodeURIComponent(url.pathname+url.search),'Cache-Control':'no-store'}});

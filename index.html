@@ -21,6 +21,7 @@ button[aria-pressed=true]{background:var(--pick);color:var(--pickink);border-col
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .wrap{max-width:1320px;margin:auto;padding-inline:max(16px,2.5vw)}
 header .wrap{padding-block:18px 14px}
+.club{display:flex;flex-wrap:wrap;gap:2px 18px;align-items:center;margin:0 0 6px;font-weight:600}.club span{color:var(--red)}.club a{color:inherit;text-underline-offset:3px;padding:6px 0}.club b{font-size:13px;background:var(--red);color:var(--bg);padding:1px 7px;border-radius:99px;display:inline-block;margin-left:4px;text-decoration:none}
 #acct{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;margin:8px 0 0;font-size:15.5px}#acct a,#acct button{display:inline-flex;align-items:center;min-height:36px;padding:0;border:0;background:none;color:inherit;text-decoration:underline;text-underline-offset:3px}
 nav .wrap{display:flex;gap:8px;padding-bottom:14px}
 nav button{flex:0 1 auto;border-width:2px;font-weight:600;text-align:left}
@@ -84,7 +85,7 @@ main{grid-template-columns:minmax(0,1fr)}
 .hands[data-v=palm] #fback,.hands[data-v=back] #fpalm{display:none}
 }
 </style></head><body>
-<header><div class="wrap"><h1>고려수지침 혈자리 찾기</h1>
+<header><div class="wrap"><p class="club"><span>♡가톨릭 수지침 봉사회♡</span><a id="news" href="/notice" hidden>공지 · 봉사 안내</a></p><h1>고려수지침 혈자리 찾기</h1>
 </div></header>
 <nav aria-label="자료 선택"><div class="wrap">
 <button id="ms" style="--m:#d5141b"><i></i>증상별 치료 혈자리 <span></span></button><button id="mg" style="--m:#7a2f96"><i></i>수지침 14기맥 <span></span></button><button id="mw" style="--m:#1f56b0"><i></i>체침(WHO) 혈자리 <span></span></button>
@@ -457,7 +458,7 @@ function csv(t){
 }
 // 회원 기능이 켜져 있으면 서버가 구글 시트의 자료를 준다. 꺼져 있으면 null.
 const api=fetch('/api/data',{cache:'no-store'}).then(async r=>{if(r.status===401){location.replace('/login?next='+encodeURIComponent(location.pathname+location.search)+location.hash);return null}return r.ok&&(r.headers.get('Content-Type')||'').includes('json')?r.json():null}).catch(()=>null);
-api.then(a=>{if(!a||!a.member)return;const p=document.createElement('p');p.id='acct';const m=a.me;
+api.then(a=>{if(!a)return;if(a.posts){const n=$('news');n.hidden=false;if(a.last>+(store.get('suji-news')||0))n.insertAdjacentHTML('beforeend',' <b>새 글</b>')}if(!a.member)return;const p=document.createElement('p');p.id='acct';const m=a.me;
  p.innerHTML=m?`<span>${esc(m.name)} 님</span>${m.role==='admin'?`<a href="/admin">관리자 화면${m.wait?` (신청 ${m.wait})`:''}</a>`:''}<a href="/login?password">비밀번호 바꾸기</a><button>로그아웃</button>`:'<a href="/login">로그인 · 가입 신청</a>';
  document.querySelector('header .wrap').append(p);if(m)p.querySelector('button').onclick=()=>fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(()=>location.reload())});
 async function tab(name,bad,id=SHEET,cols=COLS[name],own){
