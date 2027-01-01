@@ -1,5 +1,6 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>관리자 화면 · 고려수지침 혈자리 찾기</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800&display=swap">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="수지침 혈자리"><meta name="theme-color" content="#fbf0a0">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1b1a12);--ink:light-dark(#1c1a14,#f6f1dc);--soft:light-dark(#5d5847,#c2bb9d);--field:light-dark(#fbf0a0,#39351a);--line:light-dark(#d9d2b0,#524d33);--red:light-dark(#c4161c,#ff6b62);--blue:light-dark(#1f56b0,#8db8ff);--vio:light-dark(#7a2f96,#d9a0ef);--grn:light-dark(#0b6b57,#6fd3ba);--pick:light-dark(#1c1a14,#fbf0a0);--pickink:light-dark(#fff,#1c1a14)}
 *{box-sizing:border-box}
@@ -30,6 +31,7 @@ ul.list>li>div:first-child{flex:1 1 0;min-width:0}
 <main class="wrap" id="main"><p>불러오고 있습니다…</p></main>
 <dialog id="dlg" aria-labelledby="dh"></dialog><p id="msg" role="status" hidden></p>
 <script src="/data.js"></script><script>
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
 const $=i=>document.getElementById(i);
 // 비밀번호 원문은 이 기기를 떠나지 않는다. 60만 번 바꾼 값만 서버로 간다.
 async function kdf(mail,pw){

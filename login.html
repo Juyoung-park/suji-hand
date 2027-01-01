@@ -1,5 +1,6 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>로그인 · 고려수지침 혈자리 찾기</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800&display=swap">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="수지침 혈자리"><meta name="theme-color" content="#fbf0a0">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1b1a12);--ink:light-dark(#1c1a14,#f6f1dc);--soft:light-dark(#5d5847,#c2bb9d);--field:light-dark(#fbf0a0,#39351a);--line:light-dark(#d9d2b0,#524d33);--red:light-dark(#c4161c,#ff6b62);--blue:light-dark(#1f56b0,#8db8ff);--vio:light-dark(#7a2f96,#d9a0ef);--grn:light-dark(#0b6b57,#6fd3ba);--pick:light-dark(#1c1a14,#fbf0a0);--pickink:light-dark(#fff,#1c1a14)}
 *{box-sizing:border-box}
@@ -28,8 +29,9 @@ form{background:var(--field);padding:22px;border-radius:12px}form .go{width:100%
 <label for="pw2" id="pw2l">새 비밀번호 확인</label><input id="pw2" type="password" autocomplete="new-password"></div>
 <label style="font-weight:400"><input id="see" type="checkbox" style="width:20px;min-height:20px;height:20px;vertical-align:-4px;margin:0 6px 0 0">비밀번호 보기</label>
 <button class="go" id="go"></button></form>
-<p id="msg" role="status"></p><p id="news" style="margin:16px 0 0" hidden><a href="/notice">공지 · 봉사 안내 보기</a></p><p class="soft" id="foot" style="margin-top:16px"></p></main>
+<p id="msg" role="status"></p><p id="news" style="margin:16px 0 0" hidden><a href="/notice">공지 · 봉사 안내 보기</a></p><p id="inst" style="margin:10px 0 0" hidden><a href="/install">폰에 앱으로 설치하기</a></p><p class="soft" id="foot" style="margin-top:16px"></p></main>
 <script>
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
 const $=i=>document.getElementById(i);
 // 비밀번호 원문은 이 기기를 떠나지 않는다. 60만 번 바꾼 값만 서버로 간다.
 async function kdf(mail,pw){
@@ -45,6 +47,7 @@ async function call(path,data){
  return o;
 }
 
+$('inst').hidden=(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true);
 let mode='',st={};
 const T={login:['로그인','','로그인','비밀번호를 잊으셨으면 관리자에게 초기화를 부탁해 주세요.'],
  signup:['가입 신청','신청하시면 관리자가 확인하고 승인합니다.','가입 신청하기','이름과 이메일은 회원 확인에만 쓰고 관리자만 볼 수 있습니다. 탈퇴를 원하시면 관리자에게 말씀해 주세요. 관리자가 회원을 삭제하면 함께 지워집니다.'],

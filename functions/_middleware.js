@@ -127,7 +127,7 @@ async function api(path,req,url,env,ctx,st){
   if(u.status!=='ok')throw new Stop(403,'지금은 이용할 수 없는 계정입니다. 관리자에게 문의해 주세요.');
   return send({ok:true,must:!!u.must},200,await open(db,u.id));
  }
- if(post&&path==='logout'){await body(req,url);if(st.sid)await db.prepare('DELETE FROM sessions WHERE id=?').bind(st.sid).run();return send({ok:true},200,cookie('',0))}
+ if(post&&path==='logout'){await body(req,url);if(st.sid)await db.prepare('DELETE FROM sessions WHERE id=?').bind(st.sid).run();return send({ok:true},200,{...cookie('',0),'Clear-Site-Data':'"cache"'})}
  if(!me)throw new Stop(401,'로그인이 필요합니다.');
  if(post&&path==='password'){
   const b=await body(req,url);await limit(db,[['pw:'+me.id,10,15*MIN]]);
@@ -206,7 +206,7 @@ export async function onRequest(ctx){
   await init(env.DB);
   const st=await who(req,env.DB);
   if(isApi)return await api(path.slice(5),req,url,env,ctx,st);
-  const admin=/^\/admin/i.test(path),login=['/login','/login.html','/notice','/notice.html'].includes(path),ok=st.me&&!st.me.must;
+  const admin=/^\/admin/i.test(path),login=['/login','/login.html','/notice','/notice.html','/install','/install.html','/manifest.webmanifest','/sw.js','/icon-192.png','/icon-512.png','/icon-mask.png','/apple-touch-icon.png'].includes(path),ok=st.me&&!st.me.must;
   if(!login&&((st.locked&&!ok)||(admin&&!(ok&&st.me.role==='admin')))){
    if(admin&&ok)return new Response(null,{status:302,headers:{Location:'/','Cache-Control':'no-store'}});
    if(admin||(req.headers.get('Accept')||'').includes('text/html'))return new Response(null,{status:302,headers:{Location:'/login?next='+encodeURIComponent(url.pathname+url.search),'Cache-Control':'no-store'}});
@@ -214,7 +214,9 @@ export async function onRequest(ctx){
   }
   const r=await next(),out=new Response(r.body,r);
   for(const [k,v] of Object.entries(GUARD))out.headers.set(k,v);
-  if(st.locked||admin||login)out.headers.set('Cache-Control','private, no-cache');
+  if(login)out.headers.set('Cache-Control','no-cache');
+  // 회원 자료는 기기에 남기지 않는다.
+  else if(st.locked||admin)out.headers.set('Cache-Control','no-store');
   return out;
  }catch(e){
   if(e instanceof Stop)return send({error:e.message},e.status);

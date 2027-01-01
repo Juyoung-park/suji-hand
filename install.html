@@ -1,0 +1,43 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>앱 설치 · 고려수지침 혈자리 찾기</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800&display=swap">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="수지침 혈자리"><meta name="theme-color" content="#fbf0a0">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1a12);--ink:light-dark(#1c1a14,#f6f1dc);--soft:light-dark(#5d5847,#c2bb9d);--field:light-dark(#fbf0a0,#39351a);--line:light-dark(#d9d2b0,#524d33);--red:light-dark(#c4161c,#ff6b62);--blue:light-dark(#1f56b0,#8db8ff);--vio:light-dark(#7a2f96,#d9a0ef);--grn:light-dark(#0b6b57,#6fd3ba);--pick:light-dark(#1c1a14,#fbf0a0);--pickink:light-dark(#fff,#1c1a14)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 "Gothic A1","Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+h1{font-size:clamp(25px,3.2vw,34px);font-weight:800;line-height:1.15;margin:0}h2{font-size:22px;margin:0 0 12px;line-height:1.3}p{margin:0 0 12px}
+a{color:inherit}button,input,textarea,select{font:inherit;color:inherit}
+button{min-height:44px;padding:6px 14px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;line-height:1.3}button:hover{border-color:var(--ink)}button:disabled{opacity:.5;cursor:default}
+button.go,button[aria-pressed=true]{background:var(--pick);color:var(--pickink);border-color:var(--pick);font-weight:600}
+button.bad{color:var(--red);border-color:currentColor}
+input,textarea{width:100%;min-height:46px;padding:8px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg)}textarea{display:block;resize:vertical;line-height:1.5}
+:is(a,button,input,textarea):focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+label{display:block;font-weight:600;margin:14px 0 5px}.soft{color:var(--soft);font-size:15px}.err{color:var(--red);font-weight:600}[hidden]{display:none!important}
+.club{margin:0 0 6px;font-weight:600;color:var(--red)}
+main{max-width:640px;margin:0 auto;padding:22px 22px 70px}header{background:var(--field)}header div{max-width:640px;margin:0 auto;padding:18px 22px;display:flex;gap:16px;align-items:center}header img{width:72px;height:72px;border-radius:16px;border:1.5px solid var(--line)}header .club{margin:0 0 4px}
+section{border:1.5px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:16px}section.me{border:2.5px solid var(--ink)}section h3{font-size:17px;margin:16px 0 4px}section h3:first-of-type{margin-top:0}ol{margin:0;padding-left:24px}li{margin:5px 0}
+a.go,button.go{display:block;width:100%;text-align:center;padding:13px;border-radius:8px;background:var(--pick);color:var(--pickink);font-weight:600;text-decoration:none;margin-bottom:12px}
+</style></head><body>
+<header><div><img src="/icon-192.png" alt=""><span><p class="club">♡가톨릭 수지침 봉사회♡</p><h1>폰에 앱으로 설치하기</h1></span></div></header>
+<main><p id="done" class="err" hidden>지금 설치된 앱으로 보고 계십니다.</p>
+<div id="now" hidden><button class="go" id="add">지금 설치하기</button></div>
+<div id="kakao" hidden><p>지금 화면은 카카오톡 같은 앱 안에서 열려 있어 설치할 수 없습니다. 먼저 폰의 브라우저에서 열어 주세요.</p><a class="go" id="out" hidden>브라우저에서 열기</a><p class="soft">버튼이 안 되면 화면의 메뉴에서 "다른 브라우저로 열기"를 골라 주세요.</p></div>
+<p id="msg" role="status" hidden></p>
+<div id="ways">
+<section id="droid"><h2>갤럭시 · 안드로이드</h2>
+<h3>Chrome</h3><ol><li>이 페이지를 Chrome에서 엽니다.</li><li>오른쪽 위 메뉴(⋮)를 누릅니다.</li><li><b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 누르고, <b>설치</b>를 고릅니다.</li></ol>
+<h3>삼성 인터넷</h3><ol><li>주소창 옆에 설치 아이콘(아래 화살표)이 보이면 누릅니다.</li><li>안 보이면 메뉴(☰)에서 <b>현재 페이지 추가</b>, <b>홈 화면</b> 순서로 누릅니다.</li></ol></section>
+<section id="apple"><h2>아이폰</h2><ol><li>이 페이지를 <b>Safari</b>에서 엽니다.</li><li><b>공유</b> 버튼(네모에서 위로 나가는 화살표)을 누릅니다. 안 보이면 <b>⋯</b>을 먼저 누릅니다.</li><li>목록을 내려 <b>홈 화면에 추가</b>를 누릅니다. 안 보이면 <b>더 보기</b>를 누릅니다.</li><li><b>웹 앱으로 열기</b>가 보이면 켜 두고 <b>추가</b>를 누릅니다.</li></ol><p class="soft" style="margin:10px 0 0">아이폰은 앱에서 한 번 더 로그인해야 합니다.</p></section></div>
+<p class="soft">설치해도 회원 자료는 폰에 저장되지 않아서, 인터넷이 연결되어 있어야 볼 수 있습니다. 내용이 바뀌면 다시 설치하지 않아도 새 내용이 나옵니다.</p><p><a href="/">혈자리 찾기로 가기</a></p></main>
+<script>
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
+const $=i=>document.getElementById(i),UA=navigator.userAgent,IOS=/iPhone|iPad|iPod/i.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1),DROID=/Android/i.test(UA),KAKAO=/KAKAOTALK/i.test(UA);
+const INAPP=KAKAO||/NAVER\(inapp|FBAN|FBAV|Instagram|Line\/|DaumApps|; wv\)/i.test(UA),APP=(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true);
+if(IOS)$('ways').prepend($('apple'));if(IOS||DROID)$(IOS?'apple':'droid').classList.add('me');
+if(APP)$('done').hidden=false;
+else if(INAPP){$('kakao').hidden=false;const u=location.href,h=KAKAO?'kakaotalk://web/openExternal?url='+encodeURIComponent(u):DROID?u.replace(/^https?:/,'intent:')+'#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end':'';if(h){$('out').href=h;$('out').hidden=false}}
+// 바로 설치를 지원하는 브라우저에서만 버튼이 나온다.
+let ev;addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;if(!APP)$('now').hidden=false});
+$('add').onclick=async()=>{if(!ev)return;ev.prompt();await ev.userChoice;ev=null;$('now').hidden=true};
+addEventListener('appinstalled',()=>{$('now').hidden=true;$('msg').hidden=false;$('msg').innerHTML='<b>설치했습니다. 홈 화면이나 앱 목록에서 "수지침 혈자리"를 찾아 여시면 됩니다.</b>'});
+</script></body></html>

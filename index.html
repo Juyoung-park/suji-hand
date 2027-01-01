@@ -4,6 +4,7 @@
 <title>고려수지침 혈자리 찾기</title>
 <meta name="description" content="목, 어깨, 허리 같은 부위나 증상을 고르면 관련 수지침 혈자리를 손 그림에 표시합니다. 증상별 치료 혈자리, 수지침 14기맥, 체침(WHO) 혈자리 세 자료에서 찾을 수 있습니다.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800&display=swap">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="수지침 혈자리"><meta name="theme-color" content="#fbf0a0">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1b1a12);--ink:light-dark(#1c1a14,#f6f1dc);--soft:light-dark(#5d5847,#c2bb9d);--field:light-dark(#fbf0a0,#39351a);--line:light-dark(#d9d2b0,#524d33);--red:light-dark(#c4161c,#ff6b62);--blue:light-dark(#1f56b0,#8db8ff);--vio:light-dark(#7a2f96,#d9a0ef);--grn:light-dark(#0b6b57,#6fd3ba);--pick:light-dark(#1c1a14,#fbf0a0);--pickink:light-dark(#fff,#1c1a14)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -85,7 +86,7 @@ main{grid-template-columns:minmax(0,1fr)}
 .hands[data-v=palm] #fback,.hands[data-v=back] #fpalm{display:none}
 }
 </style></head><body>
-<header><div class="wrap"><p class="club"><span>♡가톨릭 수지침 봉사회♡</span><a id="news" href="/notice" hidden>공지 · 봉사 안내</a></p><h1>고려수지침 혈자리 찾기</h1>
+<header><div class="wrap"><p class="club"><span>♡가톨릭 수지침 봉사회♡</span><a id="news" href="/notice" hidden>공지 · 봉사 안내</a><a id="inst" href="/install" hidden>앱 설치</a></p><h1>고려수지침 혈자리 찾기</h1>
 </div></header>
 <nav aria-label="자료 선택"><div class="wrap">
 <button id="ms" style="--m:#d5141b"><i></i>증상별 치료 혈자리 <span></span></button><button id="mg" style="--m:#7a2f96"><i></i>수지침 14기맥 <span></span></button><button id="mw" style="--m:#1f56b0"><i></i>체침(WHO) 혈자리 <span></span></button>
@@ -458,6 +459,11 @@ function csv(t){
 }
 // 회원 기능이 켜져 있으면 서버가 구글 시트의 자료를 준다. 꺼져 있으면 null.
 const api=fetch('/api/data',{cache:'no-store'}).then(async r=>{if(r.status===401){location.replace('/login?next='+encodeURIComponent(location.pathname+location.search)+location.hash);return null}return r.ok&&(r.headers.get('Content-Type')||'').includes('json')?r.json():null}).catch(()=>null);
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
+$('inst').hidden=(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true);
+// 앱을 다시 꺼내 볼 때 아직 볼 수 있는 회원인지 확인한다. 로그아웃했거나 막힌 기기에 자료가 남아 보이지 않게 한다.
+let asked=0;const still=()=>{if(document.visibilityState!=='visible'||Date.now()-asked<5000)return;asked=Date.now();fetch('/api/state',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(s=>{if(s&&s.locked&&(!s.me||s.me.must)){document.documentElement.style.visibility='hidden';location.replace('/login'+location.hash)}}).catch(()=>{})};
+addEventListener('visibilitychange',still);addEventListener('pageshow',e=>e.persisted&&still());
 api.then(a=>{if(!a)return;if(a.posts){const n=$('news');n.hidden=false;if(a.last>+(store.get('suji-news')||0))n.insertAdjacentHTML('beforeend',' <b>새 글</b>')}if(!a.member)return;const p=document.createElement('p');p.id='acct';const m=a.me;
  p.innerHTML=m?`<span>${esc(m.name)} 님</span>${m.role==='admin'?`<a href="/admin">관리자 화면${m.wait?` (신청 ${m.wait})`:''}</a>`:''}<a href="/login?password">비밀번호 바꾸기</a><button>로그아웃</button>`:'<a href="/login">로그인 · 가입 신청</a>';
  document.querySelector('header .wrap').append(p);if(m)p.querySelector('button').onclick=()=>fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(()=>location.reload())});

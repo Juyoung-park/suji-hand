@@ -1,5 +1,6 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>공지 · 봉사 안내 · 고려수지침 혈자리 찾기</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800&display=swap">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="수지침 혈자리"><meta name="theme-color" content="#fbf0a0">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1b1a12);--ink:light-dark(#1c1a14,#f6f1dc);--soft:light-dark(#5d5847,#c2bb9d);--field:light-dark(#fbf0a0,#39351a);--line:light-dark(#d9d2b0,#524d33);--red:light-dark(#c4161c,#ff6b62);--blue:light-dark(#1f56b0,#8db8ff);--vio:light-dark(#7a2f96,#d9a0ef);--grn:light-dark(#0b6b57,#6fd3ba);--pick:light-dark(#1c1a14,#fbf0a0);--pickink:light-dark(#fff,#1c1a14)}
 *{box-sizing:border-box}
@@ -22,6 +23,7 @@ article{border:1.5px solid var(--line);border-radius:12px;padding:18px 20px;marg
 <header><div><p class="club">♡가톨릭 수지침 봉사회♡</p><h1>공지 · 봉사 안내</h1><nav><a href="/">혈자리 찾기</a><a href="/login?next=/notice" id="in" hidden>로그인</a><a href="/admin#notice" id="ad" hidden>공지 쓰기</a></nav></div></header>
 <main><div class="tabs" id="tabs" role="group" aria-label="구분"></div><div id="list"><p>불러오고 있습니다…</p></div><p class="soft" id="foot"></p></main>
 <script>
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
 const $=i=>document.getElementById(i);
 async function call(path,data){
  let r,o;
@@ -45,7 +47,10 @@ function draw(){
 }
 const jump=()=>{const a=/^#n\d+$/.test(location.hash)&&$(location.hash.slice(1));if(a){a.scrollIntoView();a.style.borderColor='var(--ink)'}return !!a};
 addEventListener('hashchange',jump);
-call('posts').then(r=>{if(!r.ready){$('list').innerHTML='<p>아직 공지를 준비하고 있습니다.</p>';return}
+// 로그아웃했거나 막힌 기기에서 회원용 글이 계속 보이지 않게 한다.
+let mem=false;const still=()=>{if(mem&&document.visibilityState==='visible')call('state').then(s=>{if(!s.me||s.me.must)location.reload()}).catch(()=>{})};
+addEventListener('visibilitychange',still);addEventListener('pageshow',e=>e.persisted&&still());
+call('posts').then(r=>{mem=!!r.me;if(!r.ready){$('list').innerHTML='<p>아직 공지를 준비하고 있습니다.</p>';return}
  P=r.posts;$('in').hidden=!!r.me;$('ad').hidden=r.me?.role!=='admin';$('in').href='/login?next=/notice'+location.hash;
  $('foot').textContent=r.me?'':'회원만 보는 글은 로그인하면 보입니다.';draw();
  if(!jump()&&/^#n\d+$/.test(location.hash))$('list').insertAdjacentHTML('afterbegin',`<p class="err">${r.me?'지워졌거나 없는 글입니다.':'회원만 보는 글이거나 지워진 글입니다. 회원이시면 로그인해 주세요.'}</p>`);

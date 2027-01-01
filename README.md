@@ -9,3 +9,4 @@
 - `functions/_middleware.js`: 회원 확인, 접근 제한, 자료 저장 (Cloudflare Pages Functions)
 
 Cloudflare Pages 설정에 D1 데이터베이스 `DB`와 비밀 값 `SETUP_CODE`(12자 이상)가 있어야 회원 기능이 켜집니다. 비밀 값은 저장소에 넣지 않습니다.
+- `install.html`, `manifest.webmanifest`, `sw.js`, `icon-*.png`: 폰에 앱으로 설치하는 기능 (회원 자료는 기기에 저장하지 않음)
