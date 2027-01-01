@@ -22,6 +22,7 @@ ul.list b{font-weight:600}ul.list .soft{display:block}.acts{display:flex;flex-wr
 dialog{width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:12px;padding:22px;background:var(--bg);color:var(--ink);overflow:auto}dialog::backdrop{background:#0009}
 .end{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.end .go{flex:1 1 160px}.chips{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:15px;margin-top:5px}
 #msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);background:var(--pick);color:var(--pickink);padding:12px 18px;border-radius:10px;z-index:9}
+.pics{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}.pics div{width:104px}.pics img{display:block;width:104px;height:104px;object-fit:cover;border-radius:8px;background:var(--field)}.pics button{width:100%;min-height:38px;padding:2px;margin-top:4px;font-size:15px}
 .box{border:1.5px solid var(--line);border-radius:12px;padding:20px;margin-bottom:20px}.box ol{margin:0 0 12px;padding-left:22px}.box li{margin:5px 0}
 ul.list>li>div:first-child{flex:1 1 0;min-width:0}
 @media(max-width:640px){ul.list.m>li{flex-wrap:wrap}ul.list.m>li>div:first-child{flex:1 1 100%}.m .acts{flex:1 1 100%;max-width:none;justify-content:flex-start}nav .wrap{gap:6px}nav button{padding:6px 10px;font-size:16px}}
@@ -89,22 +90,40 @@ function settings(){
  if($('sf'))$('sf').onsubmit=async e=>{e.preventDefault();$('sb').disabled=true;$('sb').textContent='확인하고 있습니다…';$('se').textContent='';try{await call('admin/sheet',{url:$('su').value,key:$('sk').value});await load();await data();draw();say('구글 시트를 연결했습니다.')}catch(x){if(x.status===401)return out(x);$('se').textContent=x.message;$('sb').disabled=false;$('sb').textContent='연결하기'}};
 }
 function notices(){
- $('main').innerHTML=`<div class="bar"><button class="go" id="add">공지 쓰기</button><a href="/notice" target="_blank" rel="noopener">공지 화면 보기</a></div><p class="soft">봉사 일정, 교육 일정, 홍보 글을 올리면 사이트 맨 위의 "공지 · 봉사 안내"에 나옵니다.</p><ul class="list">${N.map(p=>`<li><div><b>${esc(p.title)}</b><span class="tag">${esc(p.kind)}</span>${p.pin?'<span class="tag">맨 위</span>':''}<span class="soft">${p.pub?'누구나 봄':'회원만 봄'} · ${esc([p.at,p.place].filter(Boolean).join(' · ')||day(p.created))}</span></div><div class="acts"><button data-id="${p.id}">고치기</button></div></li>`).join('')||'<li>아직 올린 글이 없습니다.</li>'}</ul>`;
+ $('main').innerHTML=`<div class="bar"><button class="go" id="add">공지 쓰기</button><a href="/notice" target="_blank" rel="noopener">공지 화면 보기</a></div><p class="soft">봉사 일정, 교육 일정, 홍보 글을 올리면 사이트 맨 위의 "공지 · 봉사 안내"에 나옵니다.</p><ul class="list">${N.map(p=>`<li><div><b>${esc(p.title)}</b><span class="tag">${esc(p.kind)}</span>${p.pin?'<span class="tag">맨 위</span>':''}<span class="soft">${p.pub?'누구나 봄':'회원만 봄'} · ${esc([p.at,p.place].filter(Boolean).join(' · ')||day(p.created))}${p.photos.length?` · 사진 ${p.photos.length}장`:''}</span></div><div class="acts"><button data-id="${p.id}">고치기</button></div></li>`).join('')||'<li>아직 올린 글이 없습니다.</li>'}</ul>`;
  $('add').onclick=()=>write(null);$('main').querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>write(N.find(p=>p.id==b.dataset.id)));
 }
+// 사진을 이 기기에서 작게 줄여 JPEG로 다시 그린다. 이때 촬영 위치 같은 정보가 빠지고, 서버에서 한 번 더 뺀다.
+async function shrink(file){
+ const url=URL.createObjectURL(file),im=new Image();
+ try{im.src=url;await im.decode()}catch{throw Error(`"${file.name}"은(는) 이 기기에서 열 수 없는 형식입니다. JPG나 PNG 사진으로 골라 주세요.`)}finally{setTimeout(()=>URL.revokeObjectURL(url),5000)}
+ for(const [max,q] of [[1600,.82],[1600,.7],[1280,.7],[1000,.65]]){
+  const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+  const b=await new Promise(r=>c.toBlob(r,'image/jpeg',q));c.width=0;if(b&&b.size<=600000)return b}
+ throw Error(`"${file.name}"을(를) 줄이지 못했습니다. 다른 사진으로 해 주세요.`);
+}
+async function upload(b){let r,o;try{r=await fetch('/api/admin/photo',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:b});o=await r.json()}catch{throw Error('사진을 올리지 못했습니다. 인터넷을 확인하고 다시 해 주세요.')}if(!r.ok){const e=Error(o.error);e.status=r.status;throw e}return o.id}
 function write(p){
  const d=$('dlg'),v=p||{kind:'봉사'},box='style="width:20px;height:20px;min-height:0;vertical-align:-4px;margin:0 8px 0 0"',thin='style="font-weight:400;margin:6px 0"';
  d.innerHTML=`<form id="nf"><h2 id="dh">${p?'공지 고치기':'공지 쓰기'}</h2><label id="kl" style="margin-top:0">구분</label><div class="bar" role="group" aria-labelledby="kl" style="margin:0">${['봉사','교육','공지','홍보'].map(k=>`<button type="button" data-k="${k}" aria-pressed="${k===v.kind}">${k}</button>`).join('')}</div>
 <label for="nt">제목 (꼭 적기)</label><input id="nt" maxlength="100" value="${esc(v.title)}" autocomplete="off"><label for="na">일시</label><input id="na" maxlength="200" value="${esc(v.at)}" placeholder="예: 매월 둘째 토요일 오후 2시" autocomplete="off"><label for="np">장소</label><input id="np" maxlength="200" value="${esc(v.place)}" autocomplete="off">
-<label for="nb">내용</label><textarea id="nb" rows="6" maxlength="5000">${esc(v.body)}</textarea><label for="nl">링크</label><input id="nl" inputmode="url" maxlength="500" value="${esc(v.link)}" placeholder="https://" autocomplete="off"><p class="soft" style="margin:4px 0 0">신청서, 지도, 카페 글 같은 주소가 있으면 넣습니다.</p>
+<label for="nb">내용</label><textarea id="nb" rows="6" maxlength="5000">${esc(v.body)}</textarea><label id="pl">사진</label><div class="pics" id="ph"></div><input id="pf" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden><button type="button" id="pa">사진 고르기</button><p class="soft" id="ps" role="status" style="margin:4px 0 0">6장까지 넣을 수 있습니다. 촬영 위치 정보는 지워집니다.</p><label for="nl">링크</label><input id="nl" inputmode="url" maxlength="500" value="${esc(v.link)}" placeholder="https://" autocomplete="off"><p class="soft" style="margin:4px 0 0">신청서, 지도, 카페 글 같은 주소가 있으면 넣습니다.</p>
 <label id="wl">볼 수 있는 사람</label><label ${thin}><input type="radio" name="pub" value="0" ${v.pub?'':'checked'} ${box}>회원만</label><label ${thin}><input type="radio" name="pub" value="1" ${v.pub?'checked':''} ${box}>누구나 (로그인하지 않아도 보입니다)</label>
 <label ${thin}><input type="checkbox" id="ni" ${v.pin?'checked':''} ${box}>맨 위에 두기</label>
 <p class="err" id="de" role="alert" style="margin:14px 0 0"></p><div class="end"><button class="go" id="ok">${p?'저장':'올리기'}</button>${p?'<button type="button" class="bad" id="rm">삭제</button>':''}<button type="button" id="no">취소</button></div></form>`;
  let kind=v.kind;d.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{kind=b.dataset.k;d.querySelectorAll('[data-k]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+ const pics=(p?.photos||[]).map(f=>f.id);
+ const draws=()=>{$('ph').innerHTML=pics.map((f,i)=>`<div><img src="/api/photo/${f}" alt="사진 ${i+1}"><button type="button" data-x="${i}">빼기</button></div>`).join('');$('ph').hidden=!pics.length;$('pa').hidden=pics.length>=6;$('ph').querySelectorAll('button').forEach(b=>b.onclick=()=>{pics.splice(b.dataset.x,1);draws()})};draws();
+ $('pa').onclick=()=>$('pf').click();
+ $('pf').onchange=async()=>{const all=[...$('pf').files],L=all.slice(0,6-pics.length);$('pf').value='';if(!L.length)return;d.querySelectorAll('button').forEach(x=>x.disabled=true);$('de').textContent='';
+  const s=$('ps'),t=s.textContent,err=[];
+  for(const [i,f] of L.entries()){s.textContent=`사진을 올리고 있습니다 (${i+1}/${L.length})…`;try{pics.push(await upload(await shrink(f)))}catch(e){if(e.status===401)return out(e);err.push(e.message)}}
+  if(!d.open)return;s.textContent=t;d.querySelectorAll('button').forEach(x=>x.disabled=false);draws();if(all.length>L.length)err.push('사진은 6장까지만 넣었습니다.');$('de').textContent=err.join(' ')};
  const go=async(m,done)=>{d.querySelectorAll('button').forEach(x=>x.disabled=true);$('de').textContent='';try{await call('admin/post',m);await load();d.close();draw();say(done)}catch(e){if(e.status===401)return out(e);d.querySelectorAll('button').forEach(x=>x.disabled=false);$('de').textContent=e.message}};
  $('no').onclick=()=>d.close();
  $('nf').onsubmit=e=>{e.preventDefault();let link=$('nl').value.trim();if(link&&!/^[a-z]+:/i.test(link))link='https://'+link;if(!$('nt').value.trim())return $('de').textContent='"제목" 칸을 채워 주세요.';
-  go({op:'save',id:p?.id,kind,title:$('nt').value,at:$('na').value,place:$('np').value,body:$('nb').value,link,pub:d.querySelector('[name=pub]:checked').value==='1',pin:$('ni').checked},p?'저장했습니다.':'공지를 올렸습니다.')};
+  go({op:'save',id:p?.id,kind,title:$('nt').value,at:$('na').value,place:$('np').value,body:$('nb').value,link,photos:pics,pub:d.querySelector('[name=pub]:checked').value==='1',pin:$('ni').checked},p?'저장했습니다.':'공지를 올렸습니다.')};
  if($('rm'))$('rm').onclick=()=>{const b=$('rm');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='정말 삭제할까요? 되돌릴 수 없습니다';return}go({op:'delete',id:p.id},'삭제했습니다.')};
  d.showModal();
 }
