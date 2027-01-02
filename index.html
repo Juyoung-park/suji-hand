@@ -22,6 +22,7 @@ button[aria-pressed=true]{background:var(--pick);color:var(--pickink);border-col
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .wrap{max-width:1320px;margin:auto;padding-inline:max(16px,2.5vw)}
 header .wrap{padding-block:18px 14px}
+@media(max-width:940px){.hands figcaption span{display:none}}
 .club{display:flex;flex-wrap:wrap;gap:2px 18px;align-items:center;margin:0 0 6px;font-weight:600}.club span{color:var(--red)}.club a{color:inherit;text-underline-offset:3px;padding:6px 0}.club b{font-size:13px;background:var(--red);color:var(--bg);padding:1px 7px;border-radius:99px;display:inline-block;margin-left:4px;text-decoration:none}
 #acct{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;margin:8px 0 0;font-size:15.5px}#acct a,#acct button{display:inline-flex;align-items:center;min-height:36px;padding:0;border:0;background:none;color:inherit;text-decoration:underline;text-underline-offset:3px}
 nav .wrap{display:flex;gap:8px;padding-bottom:14px}
@@ -57,6 +58,7 @@ svg{display:block;width:100%;height:auto}
 #send{display:inline-flex;align-items:center;gap:6px;font-weight:600}#send svg{width:20px;height:20px}
 #share{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:12px;padding:20px;background:var(--bg);color:var(--ink);overflow:auto}#share::backdrop{background:#0009}
 #share>div:first-child{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+#shnote{border:1.5px solid var(--line);border-radius:8px;margin-bottom:14px}#shnote summary{padding:10px 14px;cursor:pointer;font-weight:600}#share #shlist{max-height:230px;overflow:auto;padding:0 14px 6px}#share #shlist label{display:flex;gap:10px;align-items:flex-start;margin:0;padding:9px 0;border-top:1.5px solid var(--line);color:inherit;font-size:16px;cursor:pointer}#shlist input{width:22px;height:22px;min-height:0;flex:none;margin:2px 0 0}#shlist b{display:block;font-weight:600;line-height:1.4}#shlist small{font-size:14px;color:var(--soft)}
 #shimg{display:block;max-width:100%;max-height:46dvh;margin:0 auto 14px;border:1.5px solid var(--line);border-radius:8px}
 #share .row button{flex:1 1 calc(50% - 8px)}#share button:disabled{opacity:.5}#shsend{background:var(--pick);color:var(--pickink);border-color:var(--pick);font-weight:600}
 #shout{display:block;text-align:center;background:var(--pick);color:var(--pickink);font-weight:600;padding:12px;border-radius:8px;text-decoration:none}#shhelp{font-size:15px;margin:10px 0 14px}#shwait,#shmsg{margin-bottom:12px}#shmsg{margin:12px 0 0;font-weight:600}#share label{display:block;margin:14px 0 6px;font-size:15px;color:var(--soft)}#shlink{width:100%;min-height:44px;font-size:15px;padding:8px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg)}
@@ -107,6 +109,7 @@ main{grid-template-columns:minmax(0,1fr)}
 </main>
 <dialog id="share" aria-labelledby="sht"><div><h2 id="sht">결과 보내기</h2><button id="shx" aria-label="닫기">닫기</button></div>
 <p id="shwait" role="status"></p><img id="shimg" alt="보낼 이미지 미리보기" hidden>
+<details id="shnote" hidden><summary>공지도 함께 보내기<span id="shcnt"></span></summary><div id="shlist"></div></details>
 <a id="shout" hidden>브라우저에서 열어 이미지 보내기</a><p id="shhelp" hidden>지금 화면(앱 안의 브라우저)에서는 이미지를 바로 보낼 수 없습니다. 위 버튼을 눌러도 그대로면 화면의 메뉴(⋮)에서 "다른 브라우저로 열기"를 골라 주세요.</p>
 <div class="row"><button id="shsend">이미지 보내기</button><button id="shurl">링크 보내기</button><button id="shsave">이미지 저장</button><button id="shcopy">링크 복사</button></div>
 <p id="shmsg" role="status" hidden></p><label for="shlink">링크를 열면 찾는 법과 적응증까지 볼 수 있습니다.</label><input id="shlink" readonly></dialog>
@@ -207,7 +210,7 @@ function current(){
 const handName=k=>(turn?'상대 ':'')+(orig?(k==='palm'?'왼손 ':'오른손 '):(hand==='L'?'왼손 ':'오른손 '))+(k==='palm'?'손바닥':'손등');
 function draw(k){
  const fig=$('f'+k),svg=fig.querySelector('svg'),W=svg.clientWidth;if(!W||!cur)return;
- fig.querySelector('figcaption').textContent=handName(k);
+ fig.querySelector('figcaption').innerHTML=`${handName(k)}<span> · ${mode==='s'?'치료 혈자리':'혈자리'} ${countOn(k)}개</span>`;
  svg.setAttribute('viewBox',VB[k].join(' '));
  svg.innerHTML=scene(k,W);
 }
@@ -247,8 +250,9 @@ function scene(k,W){
 const both=()=>{draw('palm');draw('back')};
 const press=(e,v)=>e.setAttribute('aria-pressed',!!v);
 function opts(){press($('hl'),!orig&&hand==='L');press($('hr'),!orig&&hand==='R');press($('orig'),orig);press($('mine'),!turn);press($('yours'),turn)}
-const countOn=k=>new Set(cur.items.filter(x=>x.c&&D.geo[k].pts[x.c]).map(x=>x.c)).size;
-function tabs(){$('hands').dataset.v=view;for(const k of ['palm','back']){press($('t'+k),view===k);$('t'+k).textContent=`${k==='palm'?'손바닥':'손등'} ${countOn(k)}곳`}}
+// 증상별 자료에서는 손바닥과 손등 모두 치료 혈자리만 센다.
+const countOn=k=>new Set(cur.items.filter(x=>x.c&&(mode!=='s'||x.g===0)&&D.geo[k].pts[x.c]).map(x=>x.c)).size;
+function tabs(){$('hands').dataset.v=view;for(const k of ['palm','back']){press($('t'+k),view===k);$('t'+k).textContent=`${k==='palm'?'손바닥':'손등'} ${mode==='s'?'치료 ':''}${countOn(k)}개`}}
 function pick(){
  const it=on&&cur.items.find(x=>x.c===on);$('pick').hidden=!it;
  if(it)$('pick').innerHTML=`<b>${it.c}</b> ${esc(D.info[it.c].n)} <span>${sideName(it.c)}</span>${it.lead?`<br>${esc(it.lead)} ${esc(it.sub)}`:''}<br>${esc([D.info[it.c].how&&'찾는 법: '+D.info[it.c].how,D.info[it.c].use&&'적응증: '+D.info[it.c].use].filter(Boolean).join(' / '))}`;
@@ -370,20 +374,26 @@ if(SR){
 }
 // 지금 결과를 이미지 한 장과 링크로 보낸다.
 const link=()=>location.origin+location.pathname+'#'+(mode==='g'?(query()?'g='+encodeURIComponent($('q').value.trim()):word?'g='+encodeURIComponent(word):'g-'+gi):mode==='w'?'w'+wsym:'s'+sym);
+// 결과와 함께 보낼 공지. 회원만 보는 공지는 내용이 밖으로 나가지 않게 제목과 링크만 보낸다.
+let posts=[],chosen=[];
+const noteUrl=p=>location.origin+'/notice#n'+p.id;
+const noteInfo=p=>p.pub?[p.at&&'일시: '+p.at,p.place&&'장소: '+p.place].filter(Boolean).map(s=>s.replace(/\s+/g,' ')):['회원만 볼 수 있는 공지입니다.'];
+const message=()=>[`${cur.title}\n${link()}`,...chosen.map(p=>[`[공지] ${p.title}`,...noteInfo(p),noteUrl(p)].join('\n'))].join('\n\n');
 const loadImg=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src});
 async function picture(){
  const pad=48,T=cur.title,hit=['palm','back'].filter(k=>cur.items.some(x=>x.c&&D.geo[k].pts[x.c])),ks=hit.length?hit:['palm','back'],one=ks.length===1;
  const CW=1200,w=one?860:(CW-pad*2-24)/2,c=document.createElement('canvas'),x=c.getContext('2d'),fam='"Gothic A1","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
  const font=(s,b=400)=>`${b} ${s}px ${fam}`;
  const lists=cur.key.map(([g])=>[g,[...new Set(cur.items.filter(i=>i.c&&i.g===g).map(i=>i.c))]]).filter(l=>l[1].length);
- const text=T+lists.map(([g,l])=>G[g][1]+l.join(', ')).join('')+'왼오른손바닥등외개고려수지침 혈자리 찾기 참고용 안내이며 진단과 치료를 대신하지 않습니다.';
+ const text=T+lists.map(([g,l])=>G[g][1]+l.join(', ')).join('')+chosen.map(p=>p.title+noteInfo(p).join('')).join('')+'왼오른손바닥등외개공지고려수지침 혈자리 찾기 참고용 안내이며 진단과 치료를 대신하지 않습니다.';
  await Promise.all([400,600,800].map(b=>document.fonts.load(font(40,b),text))).catch(()=>{});
  const wrap=(s,f,max)=>{x.font=f;const out=[];let l='';for(const p of s.split(/(?<=\s)/))if(x.measureText(l+p).width>max&&l){out.push(l.trim());l=p}else l+=p;
   out.push(l.trim());return out.flatMap(o=>{const z=[];let t='';for(const ch of o){if(x.measureText(t+ch).width>max){z.push(t);t=''}t+=ch}return [...z,t]})};
  const cut=l=>l.length>40?l.slice(0,40).join(', ')+` 외 ${l.length-40}개`:l.join(', ');
  const title=wrap(T,font(54,800),CW-pad*2),rows=lists.map(([g,l])=>[g,wrap(`${G[g][1]}  ${cut(l)}`,font(31,600),CW-pad*2-36)]);
  const top=pad+title.length*66+22+rows.reduce((s,r)=>s+r[1].length*44+8,0)+26,h=Math.max(...ks.map(k=>w*VB[k][3]/VB[k][2]));
- c.width=CW;c.height=Math.round(top+52+h+96);
+ const notes=chosen.map(p=>[wrap(p.title,font(33,600),CW-pad*2-96),noteInfo(p).flatMap(s=>wrap(s,font(28),CW-pad*2-96)),noteUrl(p).replace(/^https?:\/\//,'')]),more=notes.reduce((s,n)=>s+n[0].length*46+n[1].length*40+36+26,0)+(notes.length?30:0);
+ c.width=CW;c.height=Math.round(top+52+h+96+more);
  x.fillStyle='#fff';x.fillRect(0,0,CW,c.height);x.fillStyle='#fbf0a0';x.fillRect(0,top-10,CW,h+72);
  x.textBaseline='top';let y=pad;
  x.fillStyle='#1c1a14';x.font=font(54,800);for(const l of title){x.fillText(l,pad,y);y+=66}
@@ -400,6 +410,8 @@ async function picture(){
   const url=URL.createObjectURL(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${VB[k].join(' ')}" width="${Math.round(w*1.5)}" height="${Math.round(hh*1.5)}" font-family="Arial,sans-serif">${body}</svg>`],{type:'image/svg+xml'}));
   try{x.drawImage(await loadImg(url),px,py,w,hh)}finally{URL.revokeObjectURL(url)}
   px+=w+24}
+ let ny=top+62+h+30;
+ for(const [t,i,u] of notes){x.fillStyle='#d5141b';x.font=font(28,600);x.fillText('공지',pad,ny+3);x.fillStyle='#1c1a14';x.font=font(33,600);for(const l of t){x.fillText(l,pad+96,ny);ny+=46}x.font=font(28);for(const l of i){x.fillText(l,pad+96,ny);ny+=40}x.fillStyle='#5d5847';x.font=font(25);x.fillText(u,pad+96,ny);ny+=62}
  x.fillStyle='#5d5847';x.font=font(25);x.fillText('참고용 안내이며 진단과 치료를 대신하지 않습니다.',pad,c.height-58);
  x.textAlign='right';x.fillText(location.host,CW-pad,c.height-58);
  return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error('blob')),'image/png'));
@@ -407,13 +419,21 @@ async function picture(){
 // 카카오톡 같은 앱 안의 화면에는 보내기 기능이 없어, 휴대폰의 브라우저로 같은 결과를 연다.
 const UA=navigator.userAgent,DROID=/Android/i.test(UA),KAKAO=/KAKAOTALK/i.test(UA),INAPP=!navigator.share&&(DROID||/iPhone|iPad|iPod/i.test(UA));
 function outside(){
- const u=location.origin+location.pathname+'?send'+link().slice(link().indexOf('#'));
+ const u=location.origin+location.pathname+'?send'+(chosen.length?'='+chosen.map(p=>p.id).join('.'):'')+link().slice(link().indexOf('#'));
  return KAKAO?'kakaotalk://web/openExternal?url='+encodeURIComponent(u):DROID?u.replace(/^https?:/,'intent:')+'#Intent;scheme='+location.protocol.slice(0,-1)+';action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end':'';
 }
 let pic=null,picUrl='',job=0;
 const tell=t=>{$('shmsg').textContent=t;$('shmsg').hidden=!t};
-async function openShare(){
- const id=++job,d=$('share');pic=null;tell('');$('shlink').value=link();$('shimg').hidden=true;$('shwait').hidden=false;$('shwait').textContent='이미지를 만드는 중입니다.';
+async function openShare(want){
+ const d=$('share');want=Array.isArray(want)?want:[];posts=[];chosen=[];$('shnote').hidden=true;
+ // 공지는 누를 때마다 새로 읽는다. 읽지 못하면 결과만 보낸다.
+ const ask=fetch('/api/posts',{cache:'no-store'}).then(r=>r.ok&&(r.headers.get('Content-Type')||'').includes('json')?r.json():null).catch(()=>null).then(r=>{
+  if(!d.open||!r||!r.ready||!r.posts.length)return;posts=r.posts;chosen=posts.filter(p=>want.includes(p.id));$('shnote').open=!!chosen.length;
+  $('shlist').innerHTML=posts.map(p=>`<label><input type="checkbox" value="${p.id}" ${chosen.includes(p)?'checked':''}><span><b>${esc(p.title)}</b><small>${esc(p.kind)}${p.pub?'':' · 회원만 (제목과 링크만 보냅니다)'}</small></span></label>`).join('');
+  $('shlist').onchange=()=>{const on=new Set([...$('shlist').querySelectorAll(':checked')].map(i=>+i.value));chosen=posts.filter(p=>on.has(p.id));make()};$('shnote').hidden=false;if(chosen.length)make()});
+ make();await ask}
+async function make(){
+ const id=++job,d=$('share');pic=null;tell('');const n=chosen.length;$('shcnt').textContent=n?` (${n}개 고름)`:'';$('shurl').textContent=n?'글로 보내기':'링크 보내기';$('shcopy').textContent=n?'글 복사':'링크 복사';$('shlink').value=link();$('shimg').hidden=true;$('shwait').hidden=false;$('shwait').textContent='이미지를 만드는 중입니다.';
  for(const b of ['shsend','shsave'])$(b).disabled=true;
  $('shsend').hidden=$('shurl').hidden=!navigator.share;
  const out=INAPP?outside():'';$('shout').hidden=!out;if(out)$('shout').href=out;$('shhelp').hidden=!INAPP;
@@ -427,10 +447,10 @@ async function openShare(){
 }
 const send=async o=>{try{await navigator.share(o)}catch(e){if(e.name!=='AbortError')tell('이 기기에서 보내기 창을 열지 못했습니다. 이미지 저장이나 링크 복사를 써 주세요.')}};
 $('send').onclick=openShare;
-$('shsend').onclick=()=>pic&&send({files:[pic],title:cur.title,text:`${cur.title}\n${link()}`});
-$('shurl').onclick=()=>send({title:cur.title,text:cur.title,url:link()});
+$('shsend').onclick=()=>pic&&send({files:[pic],title:cur.title,text:message()});
+$('shurl').onclick=()=>send(chosen.length?{title:cur.title,text:message()}:{title:cur.title,text:cur.title,url:link()});
 $('shsave').onclick=()=>{if(!pic)return;const a=document.createElement('a');a.href=picUrl;a.download=pic.name;a.click();tell(INAPP?'저장을 요청했습니다. 갤러리에 없으면 이 앱이 저장을 막은 것이니 브라우저에서 열어 주세요.':'이미지를 저장했습니다.')};
-$('shcopy').onclick=async()=>{try{await navigator.clipboard.writeText(link())}catch{$('shlink').select();document.execCommand('copy')}tell('링크를 복사했습니다.')};
+$('shcopy').onclick=async()=>{const t=chosen.length?message():link();try{await navigator.clipboard.writeText(t)}catch{const a=document.createElement('textarea');a.value=t;$('share').append(a);a.select();document.execCommand('copy');a.remove()}tell(chosen.length?'결과와 공지를 글로 복사했습니다. 대화창에 붙여 넣으시면 됩니다.':'링크를 복사했습니다.')};
 $('shx').onclick=()=>$('share').close();
 $('share').onclick=e=>{if(e.target===$('share'))$('share').close()};
 $('share').onclose=()=>{job++};
@@ -531,6 +551,7 @@ async function sheet(){
 }
 let touched=false;addEventListener('pointerdown',()=>touched=true,{once:true});
 const ready=sheet();
-if(new URLSearchParams(location.search).has('send')){history.replaceState(null,'',location.pathname+location.hash);Promise.race([ready,new Promise(r=>setTimeout(r,2500))]).catch(()=>{}).then(openShare)}
+const sent=new URLSearchParams(location.search).get('send');
+if(sent!==null){history.replaceState(null,'',location.pathname+location.hash);Promise.race([ready,new Promise(r=>setTimeout(r,2500))]).catch(()=>{}).then(()=>openShare(sent.split('.').map(Number)))}
 }
 </script></body></html>
