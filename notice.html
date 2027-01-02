@@ -38,10 +38,10 @@ async function call(path,data){
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 // 글에 적힌 주소를 누를 수 있게 한다. 나머지는 모두 글자로만 보인다.
 const text=s=>String(s).split(/(https?:\/\/[^\s<>"']+)/).map((x,i)=>i%2?`<a href="${esc(x)}" target="_blank" rel="noopener noreferrer">${esc(x)}</a>`:esc(x)).join('');
-let P=[],kind='';
+let P=[],KS=[],kind='';
 function draw(){
- const K=['봉사','교육','공지','홍보'].filter(k=>P.some(p=>p.kind===k));
- $('tabs').hidden=K.length<2;$('tabs').innerHTML=['',...K].map(k=>`<button data-k="${k}" aria-pressed="${k===kind}">${k||'전체'}</button>`).join('');
+ const K=KS.filter(k=>P.some(p=>p.kind===k));
+ $('tabs').hidden=K.length<2;$('tabs').innerHTML=['',...K].map(k=>`<button data-k="${esc(k)}" aria-pressed="${k===kind}">${esc(k)||'전체'}</button>`).join('');
  $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{kind=b.dataset.k;draw()});
  $('list').innerHTML=P.filter(p=>!kind||p.kind===kind).map(p=>`<article id="n${p.id}"><span class="tag">${esc(p.kind)}</span>${p.pin?'<span class="tag">중요</span>':''}${p.pub?'':'<span class="soft">회원만 보는 글</span>'}<h2>${esc(p.title)}</h2>${p.at||p.place?`<dl>${p.at?`<dt>일시</dt><dd>${esc(p.at)}</dd>`:''}${p.place?`<dt>장소</dt><dd>${esc(p.place)}</dd>`:''}</dl>`:''}${p.body?`<p class="text">${text(p.body)}</p>`:''}${p.photos.length?`<div class="pics${p.photos.length===1?' one':''}">${p.photos.map((f,i)=>`<button data-p="${p.id}" data-i="${i}" aria-label="사진 ${i+1} 크게 보기"><img src="/api/photo/${f.id}" width="${f.w}" height="${f.h}" loading="lazy" alt="${esc(p.title)} 사진 ${i+1}"></button>`).join('')}</div>`:''}<div class="end">${p.link?`<a href="${esc(p.link)}" target="_blank" rel="noopener noreferrer">링크 열기</a>`:''}<button data-id="${p.id}">이 글 보내기</button><span class="soft">${new Date(p.created).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'})}</span></div></article>`).join('')||'<p>아직 올라온 글이 없습니다.</p>';
  $('list').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>big(P.find(p=>p.id==b.dataset.p),+b.dataset.i));
@@ -56,7 +56,7 @@ addEventListener('hashchange',jump);
 let mem=false;const still=()=>{if(mem&&document.visibilityState==='visible')call('state').then(s=>{if(!s.me||s.me.must)location.reload()}).catch(()=>{})};
 addEventListener('visibilitychange',still);addEventListener('pageshow',e=>e.persisted&&still());
 call('posts').then(r=>{mem=!!r.me;if(!r.ready){$('list').innerHTML='<p>아직 공지를 준비하고 있습니다.</p>';return}
- P=r.posts;$('in').hidden=!!r.me;$('ad').hidden=r.me?.role!=='admin';$('in').href='/login?next=/notice'+location.hash;
+ P=r.posts;KS=r.kinds;$('in').hidden=!!r.me;$('ad').hidden=r.me?.role!=='admin';$('in').href='/login?next=/notice'+location.hash;
  $('foot').textContent=r.me?'':'회원만 보는 글은 로그인하면 보입니다.';draw();
  if(!jump()&&/^#n\d+$/.test(location.hash))$('list').insertAdjacentHTML('afterbegin',`<p class="err">${r.me?'지워졌거나 없는 글입니다.':'회원만 보는 글이거나 지워진 글입니다. 회원이시면 로그인해 주세요.'}</p>`);
  try{localStorage.setItem('suji-news',Math.max(0,...P.map(p=>p.updated)))}catch{}

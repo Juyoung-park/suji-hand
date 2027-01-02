@@ -14,6 +14,9 @@ const SCHEMA=[
  'CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY,post INTEGER,pos INTEGER NOT NULL DEFAULT 0,w INTEGER NOT NULL,h INTEGER NOT NULL,made INTEGER NOT NULL,v TEXT NOT NULL)',
  'CREATE INDEX IF NOT EXISTS photos_post ON photos(post,pos)',
  'CREATE TABLE IF NOT EXISTS conf(k TEXT PRIMARY KEY,v TEXT NOT NULL)',
+ // 공지 항목은 conf에 둔다. 처음 한 번만 옛 항목 "봉사"를 "치료 봉사"로 옮긴다.
+ "UPDATE posts SET kind='치료 봉사' WHERE kind='봉사' AND NOT EXISTS(SELECT 1 FROM conf WHERE k='kinds')",
+ `INSERT OR IGNORE INTO conf(k,v) VALUES('kinds','["치료 봉사","교육","공지","홍보","피정","기타"]')`,
  'CREATE TABLE IF NOT EXISTS cache(id INTEGER PRIMARY KEY CHECK(id=1),made INTEGER NOT NULL,got INTEGER NOT NULL,v TEXT NOT NULL)'];
 
 class Stop extends Error{constructor(status,msg){super(msg);this.status=status}}
@@ -58,7 +61,7 @@ const key=v=>{if(!/^[0-9a-f]{64}$/.test(v||''))throw new Stop(400,'비밀번호�
 const conf=async(db,k)=>(await db.prepare('SELECT v FROM conf WHERE k=?').bind(k).first())?.v;
 const put=(db,k,v)=>v==null?db.prepare('DELETE FROM conf WHERE k=?').bind(k):db.prepare('INSERT INTO conf(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=?2').bind(k,v);
 const POSTS='SELECT id,kind,title,at,place,body,link,pub,pin,created,updated FROM posts',ORDER=' ORDER BY pin DESC,created DESC,id DESC';
-const KINDS=['봉사','교육','공지','홍보'];
+const kinds=async db=>JSON.parse(await conf(db,'kinds')||'["기타"]');
 const noAdmin="NOT EXISTS(SELECT 1 FROM users WHERE role='admin' AND status='ok')";
 
 // JPEG에서 그림에 필요 없는 정보(촬영 위치, 기기, 시간, 메모)를 모두 뺀다. 색 정보(APP2, APP14)만 남긴다.
@@ -117,7 +120,8 @@ async function api(path,req,url,env,ctx,st){
   // 회원만 보는 글은 로그인하지 않은 사람에게 있다는 것도 알리지 않는다.
   const ok=me&&!me.must,[r,f]=await db.batch([db.prepare(POSTS+(ok?'':' WHERE pub=1')+ORDER),db.prepare('SELECT id,post,w,h FROM photos WHERE post IN (SELECT id FROM posts WHERE pub=1 OR ?) ORDER BY post,pos').bind(ok?1:0)]);
   for(const p of r.results)p.photos=f.results.filter(x=>x.post===p.id).map(({id,w,h})=>({id,w,h}));
-  return send({ready:true,me:ok?{name:me.name,role:me.role}:null,posts:r.results});
+  const K=await kinds(db);
+  return send({ready:true,me:ok?{name:me.name,role:me.role}:null,kinds:ok?K:K.filter(k=>r.results.some(p=>p.kind===k)),posts:r.results});
  }
  if(path.startsWith('photo/')&&!post){
   // 사진 주소를 직접 열어도 글을 볼 수 있는 사람에게만 준다.
@@ -200,13 +204,30 @@ async function api(path,req,url,env,ctx,st){
   else throw new Stop(400,'없는 기능입니다.');
   return send({ok:true});
  }
+ if(path==='admin/kinds'){
+  const K=await kinds(db),i=K.indexOf(b.kind),to=String(b.to??'').replace(/\s+/g,' ').trim(),save=()=>put(db,'kinds',JSON.stringify(K));
+  if(b.op!=='add'&&i<0)throw new Stop(404,'없는 항목입니다. 화면을 새로 고쳐 주세요.');
+  if(b.op==='add'||b.op==='rename'){
+   if(!to||to.length>15)throw new Stop(400,'항목 이름을 1자에서 15자 사이로 적어 주세요.');
+   if(K.some((k,j)=>k===to&&!(b.op==='rename'&&j===i)))throw new Stop(400,`"${to}" 항목이 이미 있습니다.`);
+   if(b.op==='add'){if(K.length>=15)throw new Stop(400,'항목은 15개까지 둘 수 있습니다.');K.push(to);await save().run()}
+   else{K[i]=to;await db.batch([save(),db.prepare('UPDATE posts SET kind=? WHERE kind=?').bind(to,b.kind)])}
+  }else if(b.op==='up'){if(i)[K[i-1],K[i]]=[K[i],K[i-1]];await save().run()}
+  else if(b.op==='delete'){
+   if(K.length<2)throw new Stop(400,'항목은 하나 이상 있어야 합니다.');
+   const n=(await db.prepare('SELECT COUNT(*) AS n FROM posts WHERE kind=?').bind(b.kind).first()).n;
+   if(n)throw new Stop(400,`"${b.kind}" 항목에 글이 ${n}개 있습니다. 글의 항목을 먼저 바꾸거나 글을 지워 주세요.`);
+   K.splice(i,1);await save().run()}
+  else throw new Stop(400,'없는 기능입니다.');
+  return send({ok:true,kinds:K});
+ }
  if(path==='admin/post'){
   const id=Number(b.id)||0;
   if(b.op==='delete'){await db.batch([db.prepare('DELETE FROM photos WHERE post=?').bind(id),db.prepare('DELETE FROM posts WHERE id=?').bind(id)]);return send({ok:true})}
   if(b.op!=='save')throw new Stop(400,'없는 기능입니다.');
   const s=(k,label,max)=>{const v=String(b[k]??'').replace(/\r\n?/g,'\n').trim();if(v.length>max)throw new Stop(400,`"${label}" 칸은 ${max}자까지 적을 수 있습니다.`);return v};
   const title=s('title','제목',100),at=s('at','일시',200),place=s('place','장소',200),text=s('body','내용',5000);let l=s('link','링크',500);
-  if(!title)throw new Stop(400,'"제목" 칸을 채워 주세요.');if(!KINDS.includes(b.kind))throw new Stop(400,'구분을 골라 주세요.');
+  if(!title)throw new Stop(400,'"제목" 칸을 채워 주세요.');if(!(await kinds(db)).includes(b.kind))throw new Stop(400,'없는 항목입니다. 항목을 다시 골라 주세요.');
   if(l){try{const u=new URL(l);if(!/^https?:$/.test(u.protocol)||u.username)throw 0;l=u.href}catch{throw new Stop(400,'링크는 https:// 로 시작하는 주소로 적어 주세요.')}}
   const pics=b.photos===undefined?null:b.photos;if(pics&&(!Array.isArray(pics)||pics.length>6||!pics.every(x=>/^[0-9a-f]{32}$/.test(x))))throw new Stop(400,'사진은 6장까지 넣을 수 있습니다.');
   const v=[b.kind,title,at,place,text,l,b.pub===true?1:0,b.pin===true?1:0,me.name,Date.now()];
